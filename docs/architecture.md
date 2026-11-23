@@ -6,12 +6,12 @@
 
 ## 模块与交接面
 
-| 实现位置（首个相关 PR 创建） | 负责人 | 接收与返回 |
+| 实现位置 | 负责人 | 接收与返回 |
 |---|---|---|
 | db/migrations、db/seeds、app/db.py | A，C 供数据 | 按序执行带版本 SQL，通过稳定业务键重复导入样例；每个连接启用外键，关闭连接前完成事务 |
 | app/catalog.py | A，C 验算 | 根据班次与成员方案查询学分归类、资格结论及来源 |
 | app/planning.py | A | 读取计划成员和锁定班，组合规则、时段和冲突原因；一次事务内完成改课 |
-| app/views.py、templates、static | B | GET /plans/<id> 展示查询结果；POST 表单更新成员锁定班后重定向回计划，刷新重新读取 |
+| app/views.py、app/templates、app/static/css | B | GET /plans/<id> 展示查询结果；POST 表单更新成员锁定班后重定向回计划，刷新重新读取 |
 | tests | B，D 验收 | 用临时数据库运行迁移和种子，测试核心 SQL、回滚与页面读写；与 C 手算结果对照 |
 
 数据库连接由统一入口创建，每次连接执行 `PRAGMA foreign_keys = ON`，并在集成测试验证非法班次引用失败。[SQLite 外键说明](https://www.sqlite.org/foreignkeys.html)

@@ -2,6 +2,19 @@
 
 第一次加入，先打开[团队计划](docs/team-plan.md)，按分工找到自己的任务编号、依赖、目标周和验收人。当前可以并行启动 **01 范围与环境** 和 **02 验算数据**。对新功能有想法时，先看[产品路线图](docs/roadmap.md)；变动接口或数据库前，查[技术决策和输入输出样例](docs/architecture.md)。
 
+## 文件放在哪里
+
+| 我要提交什么 | 位置与约定 |
+|---|---|
+| 应用初始化、数据访问、业务规则、页面路由 | 放在 [app/](app)。四个模块的输入输出见[技术契约](docs/architecture.md)。 |
+| 页面与样式 | Jinja2 模板放在 [app/templates/](app/templates)，原生 CSS 放在 [app/static/css/](app/static/css)。 |
+| 表结构变更 | 在 [db/migrations/](db/migrations) 增加编号 SQL，例如 001_initial.sql。以后通过新迁移升级已有库。 |
+| 可重复导入的演示数据 | 放在 [db/seeds/](db/seeds)，记录适用范围及来源。运行生成的 SQLite 数据库放在本地 instance/。 |
+| 自动化测试与手算答案 | pytest 用例放在 [tests/](tests)，按行为命名，如 test_candidates.py。C、D 独立核对的输入与期望放在 [tests/fixtures/](tests/fixtures)，同一份样例供接口和页面测试使用。 |
+| 路线图、接口契约、周计划 | 维护在 [docs/](docs)。可复用技能放在 [.agents/skills/](.agents/skills)，Issue 和 PR 模板放在 [.github/](.github)。 |
+
+目录中的 .gitkeep 用于让空目录随 Git 分发，提交首份实际文件时即可移除。
+
 ## 在 GitHub 上做完第一张卡
 
 1. **认领。** 在仓库的 Issues 里搜索任务编号。已有 Issue 就在其中认领；首次开工用“开发任务”模板新建一条，例如“02 验算数据”。写清负责人、验收人、样例和预期结果。任务表集中维护计划，Issue 记录实时进度与阻塞。
