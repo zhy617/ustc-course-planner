@@ -2,17 +2,17 @@
 
 **本期统一使用 Python 3.12、Flask 3.1.x、Jinja2 服务端 HTML、原生 CSS、SQLite 3（Python sqlite3）、原生参数化 SQL，测试用 pytest 与 Flask test client。** 单应用进程服务两个演示窗口，SQLite 文件留在运行机器。选这套组合是为了让四人用同一份种子重建数据库，直接展示 JOIN、约束、事务和查询计划。SQLite 的写操作串行，适合本次演示规模。[Flask 官方数据库示例](https://flask.palletsprojects.com/en/stable/tutorial/database/)
 
-卡 01 由 B 在 Python 3.12 环境锁定首次验证通过的依赖补丁版本并随 PR 提交；A 记录运行时 SQLite 版本。教师若指定 DBMS，在卡 03 前改本决策并标记受影响的 SQL 和测试。后续换栈通过 PR 写清理由、影响与迁移步骤。
+卡 01 由 A 在 Python 3.12 环境锁定首次验证通过的依赖补丁版本并记录运行时 SQLite 版本，D 负责在干净环境复现验证。后续换栈或结构变更通过 PR 写清理由、影响与迁移步骤。
 
 ## 模块与交接面
 
 | 实现位置 | 负责人 | 接收与返回 |
 |---|---|---|
-| db/migrations、db/seeds、app/db.py | A，C 供数据 | 按序执行带版本 SQL，通过稳定业务键重复导入样例；每个连接启用外键，关闭连接前完成事务 |
-| app/catalog.py | A，C 验算 | 根据班次与成员方案查询学分归类、资格结论及来源 |
-| app/planning.py | A | 读取计划成员和锁定班，组合规则、时段和冲突原因；一次事务内完成改课 |
-| app/views.py、app/templates、app/static/css | B | GET /plans/<id> 展示查询结果；POST 表单更新成员锁定班后重定向回计划，刷新重新读取 |
-| tests | B，D 验收 | 用临时数据库运行迁移和种子，测试核心 SQL、回滚与页面读写；与 C 手算结果对照 |
+| `db/migrations/001_initial.sql`、`app/db.py`、`app/catalog.py`、`app/planning.py` | A | 按序执行带版本 SQL，每个连接启用外键；完成规则/冲突查询与单事务改课回滚 |
+| `app/views.py`、`app/templates`、`app/static/css` | A | `GET /plans/<id>` 展示查询结果；`POST` 表单更新成员锁定班后重定向回计划，刷新重新读取 |
+| `docs/er-diagram.mmd`、`docs/db-design.md`、`db/migrations/002_constraints.sql`、`tests/sql/` | B | 维护概念/逻辑模型与范式论证；补全主键/外键/`CHECK`/`UNIQUE` 约束并提交约束反例验证 SQL |
+| `scripts/gen_bench_data.py`、`db/migrations/003_indexes.sql`、`scripts/explain_bench.sql`、`docs/query-optimization.md` | C | 生成千级压测数据；设计复合/部分索引并产出慢查询改写与 `EXPLAIN QUERY PLAN` 优化对比 |
+| `db/seeds/`、`docs/data-sources.md`、`tests/fixtures/`、`tests/test_api_curl.sh`、`docs/test-report.md` | D | 维护两专业演示种子、出处说明与手算期望；执行接口与回归验收并记录复现结果 |
 
 数据库连接由统一入口创建，每次连接执行 `PRAGMA foreign_keys = ON`，并在集成测试验证非法班次引用失败。[SQLite 外键说明](https://www.sqlite.org/foreignkeys.html)
 
