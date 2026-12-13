@@ -1,0 +1,53 @@
+{
+  "$schema": "../schemas/ai-parse-contract.schema.json",
+  "schema_version": "1.0",
+  "task_type": "parse_rules",
+  "request": {
+    "raw_text": "我是人工智能与数据科学学院的，有选修和必修课，还有数学课。数学课必须选一门。必修课必须选大于等于8学分。选修+必修必须大于等于23学分。然后，还能选择其他专业的选修和必修课认证自己的选修课，但是最多两门。还有素质课，素质课只能最多认证3学分。",
+    "base_rule_template_id": "ustc/grad/0854/085410-ai-2025",
+    "known_course_codes": ["COMP6109P", "DSCI6002P", "COMP6108P"]
+  },
+  "response": {
+    "mode": "deepseek",
+    "model": "deepseek-chat",
+    "requires_user_confirmation": true,
+    "confidence": 0.96,
+    "proposed_rule_overrides": [
+      {
+        "id": "math-min-one",
+        "metric": "courses",
+        "min": 1,
+        "label": "数学类课程必须选 >= 1 门"
+      },
+      {
+        "id": "foundation-min",
+        "metric": "credits",
+        "min": 8.0,
+        "label": "专业必修课 >= 8 学分"
+      },
+      {
+        "id": "pro-combined-min",
+        "metric": "credits",
+        "min": 23.0,
+        "label": "选修 + 必修合计 >= 23 学分"
+      },
+      {
+        "id": "cross-major-transfer",
+        "metric": "courses",
+        "max": 2,
+        "requires_approval": true,
+        "label": "外专业课程认证本专业选修最多 2 门"
+      },
+      {
+        "id": "quality-cap",
+        "metric": "credits",
+        "max": 3.0,
+        "label": "素质课最多认证 3 学分"
+      }
+    ],
+    "proposed_custom_rules": [],
+    "ambiguities": [
+      "请确认数学类课程学分是否同时计入“必修课 >= 8 学分”（按 0854 校级方案默认计入）。"
+    ]
+  }
+}
