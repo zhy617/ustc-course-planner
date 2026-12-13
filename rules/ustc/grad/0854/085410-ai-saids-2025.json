@@ -1,0 +1,47 @@
+{
+  "$schema": "../../../schema/rule-profile.schema.json",
+  "schema_version": "1.0",
+  "extends": [
+    "ustc/grad/0854/085410-ai-2025"
+  ],
+  "meta": {
+    "id": "ustc/grad/0854/085410-ai-saids-2025",
+    "school": "USTC",
+    "degree_level": "master_prof",
+    "college": "人工智能与数据科学学院",
+    "category_code": "0854",
+    "major_code": "085410",
+    "major_name": "人工智能",
+    "track": "人工智能与数据科学学院执行细则",
+    "title": "人工智能与数据科学学院 · 人工智能专硕（085410，2025执行细则）",
+    "cohort_years": [2025, 2026],
+    "is_abstract": false,
+    "notes": [
+      "在电子信息 085410 校级方案基础上，体现学院实际执行口径：",
+      "1) 数学类专业基础课必须选 >= 1 门；",
+      "2) 专业基础必修课 >= 8 学分；",
+      "3) 专业基础 + 专业选修合计 >= 23 学分；",
+      "4) 可选其他专业的选修/必修课认证为本专业选修课，但最多 2 门；",
+      "5) 素质类课程（Q 后缀）最多认证 3 学分。"
+    ],
+    "source": {
+      "doc_title": "电子信息专业硕士培养方案（2025版）+ 人工智能与数据科学学院执行细则",
+      "verified_at": "2026-12-13",
+      "contributors": ["SA26229069"]
+    }
+  },
+  "rule_overrides": [
+    {
+      "id": "pro-combined-min",
+      "min": 23.0,
+      "label": "专业基础（必修）+ 专业选修合计不少于 23 学分"
+    },
+    {
+      "id": "cross-major-transfer",
+      "metric": "courses",
+      "max": 2,
+      "requires_approval": true,
+      "label": "可选其他专业的选修/必修课认证为本专业选修课，但最多 2 门"
+    }
+  ]
+}

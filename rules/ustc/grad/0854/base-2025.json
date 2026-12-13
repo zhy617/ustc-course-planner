@@ -1,0 +1,164 @@
+{
+  "$schema": "../../../schema/rule-profile.schema.json",
+  "schema_version": "1.0",
+  "extends": [
+    "ustc/shared/grad-public-base"
+  ],
+  "meta": {
+    "id": "ustc/grad/0854/base-2025",
+    "school": "USTC",
+    "degree_level": "master_prof",
+    "category_code": "0854",
+    "title": "电子信息专业硕士培养方案基线（不含软件工程，2025版）",
+    "cohort_years": [2025, 2026],
+    "is_abstract": true,
+    "notes": [
+      "适用电子信息（0854）除软件工程外的 11 个培养领域。",
+      "总学分不少于 34 学分，其中课程学习不少于 25 学分，必修环节 9 学分。",
+      "修读本类别其他领域的专业基础课、专业选修课学分可经认定作为本领域的专业选修课学分。"
+    ],
+    "source": {
+      "doc_title": "中国科学技术大学电子信息专业硕士研究生培养方案（2025 版）",
+      "verified_at": "2026-12-13",
+      "contributors": ["SA26229069"]
+    }
+  },
+  "pools": {
+    "public_domain_english": {
+      "label": "专业英语（电子信息类必修）",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "EIEN6201U", "name": "专业英语", "credits": 2.0, "hours": "40" }
+        ]
+      }
+    },
+    "math_foundation": {
+      "label": "数学类专业基础课（所有非软工领域任选一门）",
+      "note": "COMP6002P 为计算机技术（085404）必填，其他领域任选一门",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "COMP6002P", "name": "组合数学", "credits": 3.0, "hours": "60", "note": "计算机技术领域必修" },
+          { "code": "COMP6003P", "name": "计算机应用数学", "credits": 3.0, "hours": "60" },
+          { "code": "COMP6112P", "name": "计算数论", "credits": 3.0, "hours": "60" },
+          { "code": "CONT5103P", "name": "随机过程理论", "credits": 4.0, "hours": "80" },
+          { "code": "CONT5105P", "name": "最优化理论", "credits": 3.0, "hours": "60" },
+          { "code": "CONT6101P", "name": "矩阵代数", "credits": 3.0, "hours": "60" },
+          { "code": "CONT6102P", "name": "实变与泛函", "credits": 4.0, "hours": "80" },
+          { "code": "CONT6104P", "name": "组合数学", "credits": 3.0, "hours": "60" },
+          { "code": "CYSC6001P", "name": "代数数论与应用", "credits": 3.0, "hours": "60" },
+          { "code": "CYSC6002P", "name": "随机过程与概率统计", "credits": 3.0, "hours": "60" },
+          { "code": "CYSC6003P", "name": "网络空间安全数学建模", "credits": 3.5, "hours": "60/20" },
+          { "code": "CYSC6005P", "name": "最优化方法（新开课）", "credits": 3.0, "hours": "60" },
+          { "code": "INFO6101P", "name": "矩阵分析与应用", "credits": 3.0, "hours": "60" },
+          { "code": "INST6101P", "name": "高等工程数学", "credits": 4.0, "hours": "80" },
+          { "code": "MATH5006P", "name": "图论", "credits": 4.0, "hours": "80" },
+          { "code": "MATH5012P", "name": "代数数论", "credits": 4.0, "hours": "80" },
+          { "code": "MATH5015P", "name": "最优化算法", "credits": 4.0, "hours": "80" },
+          { "code": "PHYS6653P", "name": "高等线性代数", "credits": 4.0, "hours": "80" }
+        ]
+      }
+    },
+    "milestones": {
+      "label": "必修环节（9 学分）",
+      "selector": {
+        "type": "milestone_list",
+        "items": [
+          { "code": "MPRO6406M", "name": "专业实践", "credits": 6.0, "substitution": "参加附录国家级竞赛获奖可认定为 4 学分" },
+          { "code": "MPRO6201M", "name": "学位论文开题", "credits": 1.0 },
+          { "code": "MPRO6301M", "name": "学位论文中期", "credits": 1.0 },
+          { "code": "MPRO6101M", "name": "学术报告", "credits": 1.0, "min_events": 8 }
+        ]
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "pub-domain-english",
+      "type": "require_all",
+      "label": "专业英语必修（2 学分）",
+      "pool": "public_domain_english"
+    },
+    {
+      "id": "math-min-one",
+      "type": "threshold",
+      "label": "数学类专业基础课至少修读 1 门",
+      "pools": ["math_foundation"],
+      "metric": "courses",
+      "min": 1
+    },
+    {
+      "id": "foundation-min",
+      "type": "threshold",
+      "label": "硕士专业基础课不低于 8 学分",
+      "pools": ["math_foundation", "domain_foundation"],
+      "metric": "credits",
+      "min": 8.0
+    },
+    {
+      "id": "pro-combined-min",
+      "type": "threshold",
+      "label": "专业基础课 + 专业选修课合计不低于 16 学分",
+      "pools": ["math_foundation", "domain_foundation", "domain_elective"],
+      "metric": "credits",
+      "min": 16.0
+    },
+    {
+      "id": "course-total-min",
+      "type": "threshold",
+      "label": "课程学习总学分不少于 25 学分",
+      "pools": [
+        "public_fixed",
+        "public_politics_opt",
+        "public_english_opt",
+        "public_domain_english",
+        "math_foundation",
+        "domain_foundation",
+        "domain_elective",
+        "course_total_extra"
+      ],
+      "metric": "credits",
+      "min": 25.0
+    },
+    {
+      "id": "milestones-min",
+      "type": "threshold",
+      "label": "必修环节须修满 9 学分",
+      "pools": ["milestones"],
+      "metric": "credits",
+      "min": 9.0
+    },
+    {
+      "id": "grand-total-min",
+      "type": "threshold",
+      "label": "学位申请总学分不少于 34 学分",
+      "pools": [
+        "public_fixed",
+        "public_politics_opt",
+        "public_english_opt",
+        "public_domain_english",
+        "math_foundation",
+        "domain_foundation",
+        "domain_elective",
+        "course_total_extra",
+        "milestones"
+      ],
+      "metric": "credits",
+      "min": 34.0
+    },
+    {
+      "id": "grade-policy-0854",
+      "type": "grade_policy",
+      "label": "专业基础课加权平均成绩 >= 75 分，专业基础与选修单科 >= 60 分",
+      "weighted_avg_pools": ["math_foundation", "domain_foundation"],
+      "min_weighted_avg": 75,
+      "min_course_score": 60
+    }
+  ],
+  "equivalents": [
+    ["COMP6001P", "EIEN6004P", "CONT6411P"],
+    ["COMP6105P", "EIEN6006P"],
+    ["COMP6002P", "CONT6104P", "EIEN6002P"]
+  ]
+}

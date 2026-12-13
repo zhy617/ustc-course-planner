@@ -1,0 +1,71 @@
+{
+  "$schema": "../../../schema/rule-profile.schema.json",
+  "schema_version": "1.0",
+  "extends": [
+    "ustc/grad/0854/base-2025"
+  ],
+  "meta": {
+    "id": "ustc/grad/0854/085410-ai-2025",
+    "school": "USTC",
+    "degree_level": "master_prof",
+    "college": "电子信息（0854）全校通用培养方案",
+    "category_code": "0854",
+    "major_code": "085410",
+    "major_name": "人工智能",
+    "title": "电子信息专硕 · 人工智能（085410，2025版校级方案）",
+    "cohort_years": [2025, 2026],
+    "is_abstract": false,
+    "source": {
+      "doc_title": "中国科学技术大学电子信息专业硕士研究生培养方案（2025 版）表1",
+      "verified_at": "2026-12-13",
+      "contributors": ["SA26229069"]
+    }
+  },
+  "pools": {
+    "domain_foundation": {
+      "label": "人工智能（085410）专业基础课",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "COMP6109P", "name": "高级人工智能", "credits": 3.0, "hours": "60" },
+          { "code": "COMP6110P", "name": "机器学习与知识发现", "credits": 3.5, "hours": "60/20" },
+          { "code": "CONT6205P", "name": "模式识别", "credits": 3.5, "hours": "60/20" },
+          { "code": "CONT6206P", "name": "智能系统", "credits": 3.0, "hours": "60" },
+          { "code": "CONT5212P", "name": "图像测量技术", "credits": 3.5, "hours": "60/30" },
+          { "code": "CONT6405P", "name": "机器人学", "credits": 3.0, "hours": "60" },
+          { "code": "CONT6407P", "name": "计算机视觉", "credits": 3.0, "hours": "60" },
+          { "code": "DSCI6002P", "name": "深度学习", "credits": 4.0, "hours": "80" },
+          { "code": "COMP6207P", "name": "图像处理", "credits": 3.0, "hours": "60" },
+          { "code": "CYSC7404P", "name": "人工智能安全", "credits": 2.0, "hours": "40" },
+          { "code": null, "name": "机器学习系统（新开课）", "credits": 3.0, "hours": "60", "note": "方案原标注 NEW，待教务分配正式课程号后补录" },
+          { "code": null, "name": "大模型与生成式人工智能（新开课）", "credits": 3.0, "hours": "60", "note": "方案原标注 NEW，待教务分配正式课程号后补录" }
+        ]
+      }
+    },
+    "domain_elective": {
+      "label": "人工智能（085410）专业选修课",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "COMP6102P", "name": "并行算法", "credits": 3.0, "hours": "60" },
+          { "code": "COMP6210P", "name": "自然语言理解", "credits": 3.5, "hours": "60/20" },
+          { "code": "COMP6214P", "name": "信号与信息处理", "credits": 3.0, "hours": "60" },
+          { "code": "CONT6411P", "name": "算法设计与分析", "credits": 3.0, "hours": "60" },
+          { "code": "DSCI6003P", "name": "强化学习", "credits": 4.0, "hours": "80" },
+          { "code": "DSCI6401P", "name": "数据可视化", "credits": 3.0, "hours": "60" },
+          { "code": "ELEC6406P", "name": "随机过程与随机信号处理", "credits": 3.0, "hours": "60" },
+          { "code": "ELEC6407P", "name": "GPU 并行计算", "credits": 2.5, "hours": "30/40" },
+          { "code": "ELEC6424P", "name": "机器学习", "credits": 3.0, "hours": "60" },
+          { "code": "INFO6205P", "name": "数字信号处理(Ⅱ)", "credits": 3.0, "hours": "60" },
+          { "code": "INFO6206P", "name": "数字图像分析", "credits": 3.5, "hours": "60/20" },
+          { "code": "INFO6404P", "name": "视频技术基础", "credits": 2.0, "hours": "40" },
+          { "code": "INFO6405P", "name": "智能信息处理导论", "credits": 2.5, "hours": "40/20" },
+          { "code": "INFO6408P", "name": "小波变换及应用", "credits": 2.5, "hours": "40/20" },
+          { "code": "INFO6416P", "name": "统计学习", "credits": 3.0, "hours": "60" },
+          { "code": null, "name": "人工智能与分子科学（新开课）", "credits": 2.0, "hours": "30/20", "note": "方案原标注 NEW" },
+          { "code": null, "name": "人工智能在材料科学中的应用（新开课）", "credits": 2.0, "hours": "40", "note": "方案原标注 NEW" }
+        ]
+      }
+    }
+  }
+}

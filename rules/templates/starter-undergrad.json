@@ -1,0 +1,108 @@
+{
+  "$schema": "../schema/rule-profile.schema.json",
+  "schema_version": "1.0",
+  "meta": {
+    "id": "ustc/undergrad/<college>/<major>-<cohort>",
+    "school": "USTC",
+    "degree_level": "undergrad",
+    "college": "填写你的学院名称（如 计算机科学与技术学院）",
+    "major_code": "填写本科专业代码（如 080901）",
+    "major_name": "填写本科专业名称",
+    "title": "填写规则显示标题（如 计算机科学与技术 2023级本科培养方案）",
+    "cohort_years": [2023],
+    "is_abstract": false,
+    "source": {
+      "doc_title": "中科大教务处执行计划查询",
+      "doc_url": "https://catalog.ustc.edu.cn/plan",
+      "verified_at": "2026-12-13",
+      "contributors": ["your-github-id"]
+    }
+  },
+  "pools": {
+    "math_physics_core": {
+      "label": "数理基础必修课",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "MATH1006", "name": "数学分析(B1)", "credits": 6.0 }
+        ]
+      }
+    },
+    "major_core": {
+      "label": "专业核心必修课",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "CS2001", "name": "示例专业核心课", "credits": 4.0 }
+        ]
+      }
+    },
+    "major_elective": {
+      "label": "专业选修课",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "CS3001", "name": "示例专业选修课", "credits": 3.0 }
+        ]
+      }
+    },
+    "gen_humanities": {
+      "label": "通识选修 · 人文模块",
+      "selector": {
+        "type": "dept_filter",
+        "course_categories": ["人文素质"],
+        "education": "undergrad"
+      }
+    },
+    "gen_social": {
+      "label": "通识选修 · 社科模块",
+      "selector": {
+        "type": "dept_filter",
+        "course_categories": ["社会科学"],
+        "education": "undergrad"
+      }
+    },
+    "gen_art": {
+      "label": "通识选修 · 艺术模块",
+      "selector": {
+        "type": "dept_filter",
+        "course_categories": ["艺术修养"],
+        "education": "undergrad"
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "core-required",
+      "type": "require_all",
+      "label": "专业核心课全部必修",
+      "pool": "major_core"
+    },
+    {
+      "id": "major-elective-min",
+      "type": "threshold",
+      "label": "专业选修课不少于 12 学分",
+      "pools": ["major_elective"],
+      "metric": "credits",
+      "min": 12.0
+    },
+    {
+      "id": "gen-ed-breadth",
+      "type": "at_least_k_of",
+      "label": "通识选修至少覆盖 2 个不同模块且各 >= 2 学分",
+      "k": 2,
+      "sub_rules": [
+        { "id": "gen-hum-2", "type": "threshold", "label": "人文 >= 2 学分", "pools": ["gen_humanities"], "metric": "credits", "min": 2.0 },
+        { "id": "gen-soc-2", "type": "threshold", "label": "社科 >= 2 学分", "pools": ["gen_social"], "metric": "credits", "min": 2.0 },
+        { "id": "gen-art-2", "type": "threshold", "label": "艺术 >= 2 学分", "pools": ["gen_art"], "metric": "credits", "min": 2.0 }
+      ]
+    }
+  ],
+  "substitutions": [
+    {
+      "higher": ["MATH1001", "MATH1001H"],
+      "satisfies": "MATH1006",
+      "note": "数学分析(A1)/(H1) 可替代数学分析(B1)"
+    }
+  ]
+}

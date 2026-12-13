@@ -1,0 +1,114 @@
+{
+  "$schema": "../../schema/rule-profile.schema.json",
+  "schema_version": "1.0",
+  "meta": {
+    "id": "ustc/shared/grad-public-base",
+    "school": "USTC",
+    "degree_level": "master_prof",
+    "college": "全校研究生公共基线",
+    "title": "中科大硕士研究生公共课程与通用认定基线",
+    "cohort_years": [2025, 2026],
+    "is_abstract": true,
+    "notes": [
+      "可供全校各学院硕士（专硕/学硕）通过 extends 继承复用；具体学院可在子文件中按需覆盖。"
+    ],
+    "source": {
+      "doc_title": "中国科学技术大学研究生公共课程通用设置（参考 2025 版培养方案）",
+      "verified_at": "2026-12-13",
+      "contributors": ["SA26229069"]
+    }
+  },
+  "pools": {
+    "public_fixed": {
+      "label": "公共必修课（思政与伦理）",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "MARX6102U", "name": "新时代中国特色社会主义理论与实践", "credits": 2.0, "hours": "40" },
+          { "code": "PHIL6301U", "name": "工程伦理", "credits": 2.0, "hours": "40" }
+        ]
+      }
+    },
+    "public_politics_opt": {
+      "label": "公共政治选修（任选一门）",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "PHIL6101U", "name": "自然辩证法概论", "credits": 1.0, "hours": "20" },
+          { "code": "MARX6103U", "name": "马克思恩格斯列宁经典著作选读", "credits": 1.0, "hours": "20" }
+        ]
+      }
+    },
+    "public_english_opt": {
+      "label": "公共基础英语（任选一门）",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "FORL6101U", "name": "研究生综合英语", "credits": 2.0, "hours": "40" },
+          { "code": "FORL6104U", "name": "研究生高阶英语", "credits": 2.0, "hours": "40" }
+        ]
+      }
+    },
+    "quality_q": {
+      "label": "素质类课程（课程号末尾为 Q）",
+      "note": "课程编号最后一位字母是 Q 的全校素质类课程",
+      "selector": {
+        "type": "code_regex",
+        "pattern": ".*Q$"
+      }
+    },
+    "cross_major_elective": {
+      "label": "跨领域 / 外专业认证选修课",
+      "note": "选修其他领域或本专业培养方案外的研究生课，经认定可计入本专业选修课",
+      "selector": {
+        "type": "manual_tag",
+        "tag": "cross_major_elective"
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "pub-fixed",
+      "type": "require_all",
+      "label": "公共固定必修课（思政与工程伦理）",
+      "pool": "public_fixed"
+    },
+    {
+      "id": "pub-politics-one",
+      "type": "threshold",
+      "label": "公共政治选修任选一门（1 学分）",
+      "pools": ["public_politics_opt"],
+      "metric": "courses",
+      "min": 1
+    },
+    {
+      "id": "pub-english-one",
+      "type": "threshold",
+      "label": "研究生公共英语任选一门（2 学分）",
+      "pools": ["public_english_opt"],
+      "metric": "courses",
+      "min": 1
+    },
+    {
+      "id": "quality-cap",
+      "type": "cap_transfer",
+      "label": "素质类课程（Q 后缀）最多认定 3 学分",
+      "source_pool": "quality_q",
+      "target_pool": "course_total_extra",
+      "metric": "credits",
+      "max": 3.0,
+      "requires_approval": false
+    },
+    {
+      "id": "cross-major-transfer",
+      "type": "cap_transfer",
+      "label": "跨领域/外专业课程可认定为本专业选修课",
+      "source_pool": "cross_major_elective",
+      "target_pool": "domain_elective",
+      "metric": "courses",
+      "max": null,
+      "requires_approval": true,
+      "note": "培养方案外课程须导师签字及培养单位备案；具体学院可在 rule_overrides 中设置门数上限"
+    }
+  ]
+}
