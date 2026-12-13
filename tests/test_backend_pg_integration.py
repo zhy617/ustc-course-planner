@@ -1,0 +1,198 @@
+"""新架构后端端到端 PostgreSQL 集成测试（覆盖 6 项核心验收、Model 1-5 闭环与事务回滚）。"""
+
+from __future__ import annotations
+
+from copy import deepcopy
+import json
+
+import psycopg
+import pytest
+
+from app import create_app
+from app.db import connect_db, get_database_url, run_migrations
+from app.repositories import plan_repo
+from app.services.candidate_service import list_candidates, summarize_candidate_groups
+from app.services.demo_seed import seed_demo_plan
+from app.services.importers import export_student_profile, import_student_profile
+from app.services.plan_service import update_member_locks
+from app.services.student_profile_validator import validate_student_profile
+
+
+@pytest.fixture(scope="module")
+def _verify_pg_reachable():
+    dsn = get_database_url()
+    try:
+        conn = connect_db(dsn)
+        conn.close()
+    except psycopg.OperationalError as exc:
+        pytest.skip(f"PostgreSQL 尚未启动 ({dsn}): {exc}")
+
+
+@pytest.fixture()
+def pg_conn(_verify_pg_reachable):
+    conn = connect_db(get_database_url())
+    run_migrations(conn, reset=True)
+    seed_demo_plan(conn)
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+@pytest.fixture()
+def client(pg_conn):
+    app = create_app({"TESTING": True, "DATABASE_URL": get_database_url()})
+    return app.test_client()
+
+
+def test_case_1_same_section_different_credit_impacts_and_reviews(pg_conn):
+    """用例 1：只有 X02 可同修；甲乙在不同专业规则下展示不同学分归属且附带评课社区口碑。"""
+    cands = {c["section_id"]: c for c in list_candidates(pg_conn, "demo-plan", course_code="X")}
+    assert cands["X01"]["status"] == "blocked"
+    assert cands["X02"]["status"] == "available"
+    assert cands["X02"]["review"]["icourse_score"] == 9.1
+
+    m_x02 = {m["member_id"]: m for m in cands["X02"]["members"]}
+    assert "专业选修" in m_x02["A"]["credit_module_display"]
+    assert "跨领域" in m_x02["B"]["credit_module_display"] or "外专业" in m_x02["B"]["credit_module_display"]
+
+    # 真实跨专业课程 COMP6108P：甲为外专业认证选修（需导师签字），乙为计算机技术专业基础课
+    db_cands = {c["section_id"]: c for c in list_candidates(pg_conn, "demo-plan", course_code="COMP6108P")}
+    assert db_cands["COMP6108P.01"]["status"] == "available"
+    m_db = {m["member_id"]: m for m in db_cands["COMP6108P.01"]["members"]}
+    assert m_db["A"]["credit_impact"]["approval_required"] is True
+    assert "domain_foundation" in m_db["B"]["credit_impact"]["matched_pools"]
+
+
+def test_case_2_divergence_each_has_section_no_common_candidate(pg_conn):
+    """用例 2：乙锁定周二同期 MATH301-01 后，甲可选 X02、乙可选 X01，共同候选为空并触发诊断提示。"""
+    update_member_locks(pg_conn, "demo-plan", "B", ["MATH301-01"])
+    members = plan_repo.list_plan_members(pg_conn, "demo-plan")
+    cands = list_candidates(pg_conn, "demo-plan", course_code="X", members=members)
+    summary = summarize_candidate_groups(cands, members)
+
+    assert summary["counts"]["available"] == 0
+    assert summary["counts"]["pending"] == 0
+    indiv = {x["member_id"]: x["section_ids"] for x in summary["individual_options"]}
+    assert indiv["A"] == ["X02"]
+    assert indiv["B"] == ["X01"]
+    assert summary["divergence_notice"] is not None
+
+
+def test_case_3_week_boundary_8_vs_9(pg_conn):
+    """用例 3：周次边界——乙仅第 9 周周二有课 X02 仍可选；换成第 8 周后冲突。"""
+    update_member_locks(pg_conn, "demo-plan", "B", ["SEM101-W9"])
+    c9 = {c["section_id"]: c for c in list_candidates(pg_conn, "demo-plan", course_code="X")}
+    assert c9["X02"]["status"] == "available"
+
+    update_member_locks(pg_conn, "demo-plan", "B", ["SEM101-W8"])
+    c8 = {c["section_id"]: c for c in list_candidates(pg_conn, "demo-plan", course_code="X")}
+    assert c8["X02"]["status"] == "blocked"
+    b_entry = next(m for m in c8["X02"]["members"] if m["member_id"] == "B")
+    assert b_entry["conflicts"][0]["overlap_weeks"] == [8]
+
+
+def test_case_4_missing_eligibility_moves_to_pending_keeping_credit_info(pg_conn):
+    """用例 4：缺少乙对 Y 的报名依据 -> Y01 进入 pending，且学分归类仍正常显示。"""
+    cands = {c["section_id"]: c for c in list_candidates(pg_conn, "demo-plan", course_code="Y")}
+    assert cands["Y01"]["status"] == "pending"
+    b_entry = next(m for m in cands["Y01"]["members"] if m["member_id"] == "B")
+    assert b_entry["eligibility"] == "unknown"
+    assert b_entry["credit_module"] is not None
+
+
+def test_case_5_and_6_api_persistence_and_mid_tx_fk_rollback(client):
+    """用例 5 & 6：接口持久化跨实例重启一致 + 半途外键失败自动回滚。"""
+    resp = client.post("/api/plans/demo-plan/locks", json={"member_id": "B", "section_ids": ["SEM101-W9"]})
+    assert resp.status_code == 200
+
+    # 新建 Flask 实例模拟重启读取
+    restarted = create_app({"TESTING": True, "DATABASE_URL": get_database_url()}).test_client()
+    r1 = restarted.get("/api/plans/demo-plan/candidates?course=X").get_json()
+    assert r1["counts"]["available"] == 1
+
+    # 半途外键失败：包含合法 MATH301-01 + 非法 NON_EXISTENT -> 400 且 rolled_back=True
+    fail_resp = restarted.post(
+        "/api/plans/demo-plan/locks",
+        json={"member_id": "B", "section_ids": ["MATH301-01", "NON_EXISTENT_999"]},
+    )
+    assert fail_resp.status_code == 400
+    assert fail_resp.get_json()["rolled_back"] is True
+
+    # 原锁定课 SEM101-W9 完好保留，X02 仍为 available
+    r2 = restarted.get("/api/plans/demo-plan/candidates?course=X").get_json()
+    assert r2["counts"]["available"] == 1
+
+
+def test_model3_export_import_roundtrip_and_atomic_rollback(client, pg_conn):
+    """验证 Model 3 便携式档案导出校验、好友导入及含非法班次时的事务回滚。"""
+    exp_resp = client.get("/api/plans/demo-plan/members/A/export")
+    assert exp_resp.status_code == 200
+    exported = exp_resp.get_json()
+    validate_student_profile(exported)
+    assert exported["academic_rules"]["rule_template_id"] == "ustc/grad/0854/085410-ai-saids-2025"
+
+    # 修改导出档案并导入到成员 B（验证跨成员共享 JSON）
+    cloned_for_b = deepcopy(exported)
+    cloned_for_b["profile"]["member_key"] = "B"
+    cloned_for_b["profile"]["nickname"] = "乙（从好友JSON导入）"
+    cloned_for_b["schedule"]["locked_section_ids"] = ["SEM101-W9"]
+    imp_resp = client.post("/api/plans/demo-plan/members/B/import", json=cloned_for_b)
+    assert imp_resp.status_code == 200
+    assert imp_resp.get_json()["locked_sections"] == 1
+
+    # 传入含非法 section_id 的档案 -> 事务 T2 回滚，乙的昵称与锁课均保持导入前状态
+    bad_profile = deepcopy(cloned_for_b)
+    bad_profile["profile"]["nickname"] = "不应落库的昵称"
+    bad_profile["schedule"]["locked_section_ids"] = ["SEM101-W9", "GHOST_SECTION_404"]
+    bad_resp = client.post("/api/plans/demo-plan/members/B/import", json=bad_profile)
+    assert bad_resp.status_code == 400
+    assert bad_resp.get_json()["rolled_back"] is True
+
+    after_b = export_student_profile(pg_conn, "demo-plan", "B")
+    assert after_b["profile"]["nickname"] == "乙（从好友JSON导入）"
+    assert after_b["schedule"]["locked_section_ids"] == ["SEM101-W9"]
+
+
+def test_model5_ai_advice_grounding_and_nl_rule_parser_endpoints(client):
+    """验证 Model 5B 防幻觉顾问接口与 Model 5A 自然语言规则解析接口。"""
+    adv_resp = client.post(
+        "/api/plans/demo-plan/ai-advice",
+        json={"question": "推荐最适合一起选的班次", "course": "X"},
+    )
+    assert adv_resp.status_code == 200
+    adv = adv_resp.get_json()
+    assert adv["response"]["ok"] is True
+    assert adv["response"]["grounding_checked"] is True
+    assert adv["response"]["recommendations"][0]["section_id"] == "X02"
+
+    parse_resp = client.post(
+        "/api/ai/parse-rules",
+        json={
+            "raw_text": "我是人工智能与数据科学学院的，数学课必须选一门。必修课必须选大于等于8学分。选修+必修必须大于等于23学分。还能选择其他专业的选修和必修课认证自己的选修课，但是最多两门。还有素质课，素质课只能最多认证3学分。",
+            "base_rule_template_id": "ustc/grad/0854/085410-ai-2025",
+        },
+    )
+    assert parse_resp.status_code == 200
+    parsed = parse_resp.get_json()
+    assert parsed["response"]["requires_user_confirmation"] is True
+    ov_map = {o["id"]: o for o in parsed["response"]["proposed_rule_overrides"]}
+    assert ov_map["math-min-one"]["min"] == 1
+    assert ov_map["foundation-min"]["min"] == 8.0
+    assert ov_map["pro-combined-min"]["min"] == 23.0
+    assert ov_map["cross-major-transfer"]["max"] == 2
+    assert ov_map["quality-cap"]["max"] == 3.0
+
+
+def test_audits_and_rules_endpoints(client):
+    rules_resp = client.get("/api/rules")
+    assert rules_resp.status_code == 200
+    tpl_ids = {t["template_id"] for t in rules_resp.get_json()["templates"]}
+    assert "ustc/grad/0854/085410-ai-saids-2025" in tpl_ids
+    assert "ustc/grad/0854/085404-cs-2025" in tpl_ids
+
+    audits_resp = client.get("/api/plans/demo-plan/audits")
+    assert audits_resp.status_code == 200
+    audits = audits_resp.get_json()["audits"]
+    assert audits["A"]["rule_template_id"] == "ustc/grad/0854/085410-ai-saids-2025"
+    assert audits["B"]["rule_template_id"] == "ustc/grad/0854/085404-cs-2025"
