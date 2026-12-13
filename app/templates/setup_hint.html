@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+
+{% block title %}数据库初始化引导 · 科大选课助手{% endblock %}
+
+{% block content %}
+<section class="card setup-card">
+  <h1>数据库尚未就绪或未导入演示计划</h1>
+
+  {% if not db_connected %}
+    <div class="flash flash-error">
+      <strong>无法连接 PostgreSQL：</strong> {{ error_message }}
+    </div>
+    <p>请先启动本地 PostgreSQL（Scoop 或 Docker Compose），然后初始化迁移与演示数据：</p>
+    <pre class="code-box">flask --app app init-db --reset --seed
+flask --app app run</pre>
+  {% else %}
+    {% if error_message %}
+      <div class="flash flash-error">{{ error_message }}</div>
+    {% endif %}
+    <p>已成功连接 PostgreSQL，但尚未检测到共享计划演示数据。点击下方按钮一键执行建表迁移并导入 Model 1–4 演示数据：</p>
+    <form method="post" action="{{ url_for('planner.setup_init_demo') }}">
+      <button type="submit" class="btn btn-primary">一键建表并导入演示数据</button>
+    </form>
+  {% endif %}
+</section>
+{% endblock %}
