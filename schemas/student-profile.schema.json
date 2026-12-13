@@ -1,0 +1,202 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/zhy617/ustc-course-planner/schemas/student-profile.schema.json",
+  "title": "USTC Portable Student Profile (Model 3)",
+  "description": "免账号、可本地保存并通过 QQ/微信互传 JSON 实现多人联合选课的学生个人档案契约。串联 Model 1（培养规则与个人覆盖）与 Model 2（学期已锁班次、自定占位与选课偏好）。",
+  "type": "object",
+  "required": ["schema_version", "profile", "academic_rules", "schedule"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": { "type": "string", "const": "1.0" },
+    "exported_at": {
+      "type": "string",
+      "description": "导出时间戳（ISO-8601），便于好友核对快照新旧。"
+    },
+    "profile": {
+      "type": "object",
+      "required": ["nickname", "degree_level"],
+      "additionalProperties": false,
+      "properties": {
+        "member_key": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "可选短标识（如 A、B 或自定义英文代号），不含真实学号保护隐私。"
+        },
+        "nickname": { "type": "string", "minLength": 1 },
+        "degree_level": {
+          "type": "string",
+          "enum": ["undergrad", "master_acad", "master_prof", "phd", "direct_phd"]
+        },
+        "college": { "type": ["string", "null"] },
+        "major_name": { "type": ["string", "null"] },
+        "cohort_year": { "type": ["integer", "null"], "minimum": 2015, "maximum": 2040 }
+      }
+    },
+    "academic_rules": {
+      "type": "object",
+      "required": ["rule_template_id"],
+      "additionalProperties": false,
+      "properties": {
+        "rule_template_id": {
+          "type": ["string", "null"],
+          "description": "引用的 Model 1 社区规则模板 ID（如 ustc/grad/0854/085410-ai-saids-2025）；完全自定义时可为 null。"
+        },
+        "custom_rules": {
+          "type": "array",
+          "description": "学生个人额外新增的规则条目（结构同 Model 1 的 rules）。",
+          "items": { "type": "object" }
+        },
+        "rule_overrides": {
+          "type": "array",
+          "description": "学生对模板规则的个人微调（如修改学分阈值、门数上限或禁用某条规则）。",
+          "items": {
+            "type": "object",
+            "required": ["id"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "disabled": { "type": "boolean" },
+              "label": { "type": "string" },
+              "min": { "type": ["number", "null"], "minimum": 0 },
+              "max": { "type": ["number", "null"], "minimum": 0 },
+              "metric": { "type": "string", "enum": ["credits", "courses"] },
+              "note": { "type": "string" }
+            }
+          }
+        },
+        "course_overrides": {
+          "type": "object",
+          "description": "按课程号覆盖个人认定标签或学分（例如把某门外专业课标记为 cross_major_elective 或修正学分）。",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "tags": {
+                "type": "array",
+                "items": { "type": "string", "minLength": 1 },
+                "uniqueItems": true
+              },
+              "target_pool": { "type": ["string", "null"] },
+              "credits": { "type": ["number", "null"], "minimum": 0 },
+              "approval_status": {
+                "type": "string",
+                "enum": ["not_required", "pending_advisor", "approved"]
+              },
+              "note": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "completed_courses": {
+      "type": "array",
+      "description": "学生已修或正在修读的课程记录，用于自动计算学分缺口与加权平均分。",
+      "items": {
+        "type": "object",
+        "required": ["code", "credits"],
+        "additionalProperties": false,
+        "properties": {
+          "code": { "type": "string", "minLength": 1 },
+          "name": { "type": ["string", "null"] },
+          "credits": { "type": "number", "minimum": 0 },
+          "score": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+          "passed": { "type": "boolean", "default": true },
+          "semester": { "type": ["string", "null"] },
+          "tags": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "uniqueItems": true
+          },
+          "status": {
+            "type": "string",
+            "enum": ["completed", "in_progress", "waived"],
+            "default": "completed"
+          }
+        }
+      }
+    },
+    "completed_milestones": {
+      "type": "array",
+      "description": "已完成的必修环节记录（如专业实践、开题、学术报告已听场次）。",
+      "items": {
+        "type": "object",
+        "required": ["code"],
+        "additionalProperties": false,
+        "properties": {
+          "code": { "type": "string", "minLength": 1 },
+          "credits_earned": { "type": ["number", "null"], "minimum": 0 },
+          "events_attended": { "type": ["integer", "null"], "minimum": 0 },
+          "status": { "type": "string", "enum": ["completed", "in_progress", "not_started"] },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "schedule": {
+      "type": "object",
+      "required": ["semester", "locked_section_ids"],
+      "additionalProperties": false,
+      "properties": {
+        "semester": { "type": "string", "minLength": 1 },
+        "locked_section_ids": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "description": "本学期已确定不可动摇的锁定班次 ID 列表（引用 Model 2 section_id）。"
+        },
+        "wishlist_course_codes": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "description": "想和好友一起选或重点关注的候选课程号。"
+        },
+        "busy_slots": {
+          "type": "array",
+          "description": "个人自定义占位时段（参考 class-arrange 的 有事/强冲突 占位，如实验室组会）。",
+          "items": {
+            "type": "object",
+            "required": ["label", "weekday", "start_period", "end_period", "weeks"],
+            "additionalProperties": false,
+            "properties": {
+              "label": { "type": "string", "minLength": 1 },
+              "weekday": { "type": "integer", "minimum": 1, "maximum": 7 },
+              "start_period": { "type": "integer", "minimum": 1, "maximum": 13 },
+              "end_period": { "type": "integer", "minimum": 1, "maximum": 13 },
+              "weeks": {
+                "type": "array",
+                "items": { "type": "integer", "minimum": 1, "maximum": 30 },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "hard": {
+                "type": "boolean",
+                "default": true,
+                "description": "true 表示强冲突（绝对不可排课），false 表示软偏好（尽量避开）。"
+              }
+            }
+          }
+        }
+      }
+    },
+    "preferences": {
+      "type": "object",
+      "description": "个人选课偏好（供排序与 DeepSeek AI 顾问权衡建议，不作为硬性冲突）。",
+      "additionalProperties": false,
+      "properties": {
+        "avoid_early_8am": { "type": "boolean", "default": false },
+        "preferred_campuses": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "prefer_free_half_day": { "type": "boolean", "default": false },
+        "min_icourse_score": { "type": ["number", "null"], "minimum": 0, "maximum": 10 },
+        "max_semester_credits": { "type": ["number", "null"], "minimum": 0 },
+        "custom_notes": {
+          "type": ["string", "null"],
+          "description": "自然语言偏好备注，如“优先作业少、给分好、不点名，周三下午留给组会”。"
+        }
+      }
+    }
+  }
+}
