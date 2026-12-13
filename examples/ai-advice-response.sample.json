@@ -1,0 +1,35 @@
+{
+  "$schema": "../schemas/ai-advice-contract.schema.json",
+  "schema_version": "1.0",
+  "request": {
+    "plan_id": "demo-plan-2026-fall",
+    "semester": "2026-Fall",
+    "course_filter": "COMP6108P",
+    "question": "结合两人的学分缺口和评课社区口碑，我们适合一起选 COMP6108P.01 吗？有什么需要注意的槽点？",
+    "allowed_section_ids": ["COMP6108P.01"],
+    "provider": "deepseek",
+    "model": "deepseek-chat"
+  },
+  "response": {
+    "ok": true,
+    "mode": "deepseek",
+    "model": "deepseek-chat",
+    "generated_at": "2026-12-13T11:48:00+08:00",
+    "grounding_checked": true,
+    "recommendations": [
+      {
+        "rank": 1,
+        "section_id": "COMP6108P.01",
+        "course_name": "高级数据库系统",
+        "verdict_status": "available",
+        "why_recommended": "双方均无时段冲突且在高新区开课，可同时满足乙的专业基础缺口与甲的专业选修总学分缺口。",
+        "credit_fit_summary": "甲可认定为跨专业选修 3.5 学分（占用 1/2 门外专业上限，需导师签字）；乙直接计入本领域专业基础课 3.5 学分。",
+        "review_highlights": ["评课社区 8.7/10（64 评）", "PostgreSQL 建模与调优项目实战收获大"],
+        "pitfall_warnings": ["周四第 1-3 节属早八（与甲避开早八偏好冲突）", "期末项目与考试时间较紧，建议提前组队分工"]
+      }
+    ],
+    "alternative_swaps": [],
+    "markdown_summary": "1. **推荐同修 `COMP6108P.01`《高级数据库系统》（金老师，高新区）**：当前双方无硬冲突。\n2. **学分收益**：乙直接补齐 3.5 学分专业基础课；甲可按外专业认证计入 3.5 学分专业选修（占 2 门上限中的 1 门，记得提前找导师签字备案）。\n3. **避坑提醒**：该班为周四早八（1-3 节），且评课社区（8.7/10）反馈期末大项目与考试集中，建议尽早分工。",
+    "error": null
+  }
+}

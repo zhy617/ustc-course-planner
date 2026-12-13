@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/zhy617/ustc-course-planner/schemas/ai-advice-contract.schema.json",
+  "title": "USTC Grounded AI Course Advisor Contract (Model 5B)",
+  "description": "面向 DeepSeek / 任意 OpenAI 兼容大模型的受约束选课建议契约。强制所有推荐的 section_id 均来自 PostgreSQL 实测候选集（防幻觉 Grounding 校验）。",
+  "type": "object",
+  "required": ["schema_version", "request", "response"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": { "type": "string", "const": "1.0" },
+    "request": {
+      "type": "object",
+      "required": ["plan_id", "question", "allowed_section_ids"],
+      "additionalProperties": false,
+      "properties": {
+        "plan_id": { "type": "string", "minLength": 1 },
+        "semester": { "type": ["string", "null"] },
+        "course_filter": { "type": ["string", "null"] },
+        "question": { "type": "string", "minLength": 1 },
+        "allowed_section_ids": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "description": "本次从 Model 4B 注入上下文的全部合法 section_id 白名单，用于校验 AI 输出不编造班次。"
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["deepseek", "openai_compatible", "local_fallback"],
+          "default": "deepseek"
+        },
+        "model": { "type": "string", "default": "deepseek-chat" }
+      }
+    },
+    "response": {
+      "type": "object",
+      "required": ["ok", "mode", "model", "grounding_checked", "recommendations", "markdown_summary"],
+      "additionalProperties": false,
+      "properties": {
+        "ok": { "type": "boolean" },
+        "mode": {
+          "type": "string",
+          "enum": ["deepseek", "openai_compatible", "local_fallback", "error"]
+        },
+        "model": { "type": "string", "minLength": 1 },
+        "generated_at": { "type": "string" },
+        "grounding_checked": {
+          "type": "boolean",
+          "description": "true 表示后端已校验所有 recommendations[*].section_id 均属于 allowed_section_ids。"
+        },
+        "recommendations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["rank", "section_id", "verdict_status", "why_recommended"],
+            "additionalProperties": false,
+            "properties": {
+              "rank": { "type": "integer", "minimum": 1 },
+              "section_id": { "type": "string", "minLength": 1 },
+              "course_name": { "type": ["string", "null"] },
+              "verdict_status": { "type": "string", "enum": ["available", "pending", "blocked"] },
+              "why_recommended": { "type": "string", "minLength": 1 },
+              "credit_fit_summary": { "type": ["string", "null"] },
+              "review_highlights": { "type": "array", "items": { "type": "string" } },
+              "pitfall_warnings": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        },
+        "alternative_swaps": {
+          "type": "array",
+          "description": "当没有直接可同修班次时，AI 给出的最小改动调课建议。",
+          "items": {
+            "type": "object",
+            "required": ["member_key", "drop_section_id", "unlocks_section_id", "tradeoff"],
+            "additionalProperties": false,
+            "properties": {
+              "member_key": { "type": "string", "minLength": 1 },
+              "drop_section_id": { "type": "string", "minLength": 1 },
+              "unlocks_section_id": { "type": "string", "minLength": 1 },
+              "tradeoff": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "markdown_summary": { "type": "string", "minLength": 1 },
+        "error": { "type": ["string", "null"] }
+      }
+    }
+  }
+}
