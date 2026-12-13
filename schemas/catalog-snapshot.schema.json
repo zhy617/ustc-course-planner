@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/zhy617/ustc-course-planner/schemas/catalog-snapshot.schema.json",
+  "title": "USTC Semester Catalog Snapshot (Model 2A)",
+  "description": "中国科大教务系统（catalog.ustc.edu.cn）单学期开课班次的标准化入库快照契约。爬虫只需产出符合本 Schema 的 JSON，即可被后端幂等导入 PostgreSQL。",
+  "type": "object",
+  "required": ["schema_version", "semester", "source", "sections"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": { "type": "string", "const": "1.0" },
+    "semester": {
+      "type": "object",
+      "required": ["code", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "ustc_semester_id": {
+          "type": "integer",
+          "description": "教务系统原始学期 ID（如 461 对应 2026年秋季学期）。"
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "标准化短学期标识（如 2026-Fall 或 20261）。"
+        },
+        "name": { "type": "string", "minLength": 1 },
+        "start_date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "end_date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }
+      }
+    },
+    "source": {
+      "type": "object",
+      "required": ["source_id", "title", "fetched_at"],
+      "additionalProperties": false,
+      "properties": {
+        "source_id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "url": { "type": "string" },
+        "fetched_at": { "type": "string", "minLength": 1 },
+        "notes": { "type": "string" }
+      }
+    },
+    "sections": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/section" }
+    }
+  },
+  "$defs": {
+    "meeting": {
+      "type": "object",
+      "required": ["weekday", "start_period", "end_period", "weeks"],
+      "additionalProperties": false,
+      "properties": {
+        "weekday": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 7,
+          "description": "星期几：1=周一 .. 7=周日。"
+        },
+        "start_period": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 13,
+          "description": "起始节次（含端点，中科大 1-13 节）。"
+        },
+        "end_period": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 13,
+          "description": "结束节次（含端点，须 >= start_period）。"
+        },
+        "weeks": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 1, "maximum": 30 },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "实际开课周次升序整数数组（天然支持单双周与调休补课周，如 [1,2,3,4,5,7,8]）。"
+        },
+        "room": { "type": ["string", "null"] },
+        "instructor": {
+          "type": ["string", "null"],
+          "description": "若该时段由特定教师授课（合上课程），可精确标注到段。"
+        }
+      }
+    },
+    "section": {
+      "type": "object",
+      "required": ["section_id", "course_code", "course_name", "section_no", "credits", "meetings"],
+      "additionalProperties": false,
+      "properties": {
+        "ustc_lesson_id": {
+          "type": ["integer", "null"],
+          "description": "教务接口原始 lesson.id（如 177346），便于后续增量更新对账。"
+        },
+        "section_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "本学期内稳定课堂号（如 022063.01、COMP6108P.01）。"
+        },
+        "course_code": {
+          "type": "string",
+          "minLength": 1,
+          "description": "稳定课程编号（如 022063、COMP6108P）。"
+        },
+        "course_name": { "type": "string", "minLength": 1 },
+        "course_name_en": { "type": ["string", "null"] },
+        "section_no": {
+          "type": "string",
+          "minLength": 1,
+          "description": "班号（如 01、02）。"
+        },
+        "credits": { "type": "number", "exclusiveMinimum": 0 },
+        "total_hours": { "type": ["number", "null"], "minimum": 0 },
+        "instructors": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "department": { "type": ["string", "null"] },
+        "campus": { "type": ["string", "null"] },
+        "education_level": {
+          "type": ["string", "null"],
+          "enum": ["undergrad", "grad", "both", null]
+        },
+        "course_category": { "type": ["string", "null"] },
+        "course_type": { "type": ["string", "null"] },
+        "exam_mode": { "type": ["string", "null"] },
+        "teach_lang": { "type": ["string", "null"] },
+        "capacity": { "type": ["integer", "null"], "minimum": 0 },
+        "enrolled_count": { "type": ["integer", "null"], "minimum": 0 },
+        "target_admin_classes": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "教务标注的面向行政班/院系列表，作为报名资格辅助依据。"
+        },
+        "raw_schedule_text": {
+          "type": ["string", "null"],
+          "description": "保留教务原始排课文本（dateTimePlacePersonText.cn）便于核对解析结果。"
+        },
+        "meetings": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/meeting" }
+        },
+        "extra": {
+          "type": "object",
+          "description": "预留扩展字段（存入 PostgreSQL JSONB）。"
+        }
+      }
+    }
+  }
+}

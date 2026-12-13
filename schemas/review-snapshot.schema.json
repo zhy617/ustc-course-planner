@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/zhy617/ustc-course-planner/schemas/review-snapshot.schema.json",
+  "title": "USTC iCourse Review Snapshot (Model 2B)",
+  "description": "USTC 评课社区（icourse.club）按「课程号 + 任课教师」维度的评分、标签与学生评价/吐槽标准快照契约。",
+  "type": "object",
+  "required": ["schema_version", "source", "reviews"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": { "type": "string", "const": "1.0" },
+    "source": {
+      "type": "object",
+      "required": ["source_id", "title", "fetched_at"],
+      "additionalProperties": false,
+      "properties": {
+        "source_id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "url": { "type": "string" },
+        "fetched_at": { "type": "string", "minLength": 1 },
+        "notes": { "type": "string" }
+      }
+    },
+    "reviews": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/course_review" }
+    }
+  },
+  "$defs": {
+    "student_comment": {
+      "type": "object",
+      "required": ["content"],
+      "additionalProperties": false,
+      "properties": {
+        "review_post_id": { "type": ["string", "null"] },
+        "semester": { "type": ["string", "null"] },
+        "rating": { "type": ["number", "null"], "minimum": 0, "maximum": 10 },
+        "pros": { "type": ["string", "null"] },
+        "criticism": { "type": ["string", "null"] },
+        "content": { "type": "string", "minLength": 1 },
+        "likes": { "type": ["integer", "null"], "minimum": 0 },
+        "posted_at": { "type": ["string", "null"] }
+      }
+    },
+    "course_review": {
+      "type": "object",
+      "required": ["course_code", "instructor_name", "review_count"],
+      "additionalProperties": false,
+      "properties": {
+        "course_code": { "type": "string", "minLength": 1 },
+        "course_name": { "type": ["string", "null"] },
+        "instructor_name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "按教师分别记录评分，禁止拿其他教师评分顶替。"
+        },
+        "icourse_page_id": { "type": ["integer", "null"] },
+        "icourse_url": { "type": ["string", "null"] },
+        "icourse_score": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 10
+        },
+        "review_count": { "type": "integer", "minimum": 0 },
+        "workload_tag": { "type": ["string", "null"] },
+        "grading_tag": { "type": ["string", "null"] },
+        "summary_text": {
+          "type": ["string", "null"],
+          "description": "评课页顶部的课程总结或精选概括，可直接喂给 AI 选课顾问。"
+        },
+        "student_comments": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/student_comment" }
+        }
+      }
+    }
+  }
+}
