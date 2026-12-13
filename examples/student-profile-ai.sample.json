@@ -1,0 +1,81 @@
+{
+  "$schema": "../schemas/student-profile.schema.json",
+  "schema_version": "1.0",
+  "exported_at": "2026-12-13T11:05:00+08:00",
+  "profile": {
+    "member_key": "A",
+    "nickname": "甲（人工智能专硕）",
+    "degree_level": "master_prof",
+    "college": "人工智能与数据科学学院",
+    "major_name": "人工智能",
+    "cohort_year": 2025
+  },
+  "academic_rules": {
+    "rule_template_id": "ustc/grad/0854/085410-ai-saids-2025",
+    "custom_rules": [],
+    "rule_overrides": [],
+    "course_overrides": {
+      "COMP6108P": {
+        "tags": ["cross_major_elective"],
+        "target_pool": "domain_elective",
+        "credits": 3.5,
+        "approval_status": "approved",
+        "note": "选修计算机学院高级数据库系统，经导师签字认定为专业选修课（占外专业 2 门上限中的 1 门）"
+      }
+    }
+  },
+  "completed_courses": [
+    {
+      "code": "MARX6102U",
+      "name": "新时代中国特色社会主义理论与实践",
+      "credits": 2.0,
+      "score": 88,
+      "passed": true,
+      "semester": "2025-Fall",
+      "tags": [],
+      "status": "completed"
+    },
+    {
+      "code": "INFO6101P",
+      "name": "矩阵分析与应用",
+      "credits": 3.0,
+      "score": 85,
+      "passed": true,
+      "semester": "2025-Fall",
+      "tags": [],
+      "status": "completed"
+    }
+  ],
+  "completed_milestones": [
+    {
+      "code": "MPRO6101M",
+      "credits_earned": 0,
+      "events_attended": 3,
+      "status": "in_progress",
+      "note": "已听 3 场学术报告，还差 5 场"
+    }
+  ],
+  "schedule": {
+    "semester": "2026-Fall",
+    "locked_section_ids": ["DSCI6002P.01"],
+    "wishlist_course_codes": ["COMP6108P"],
+    "busy_slots": [
+      {
+        "label": "实验室组会",
+        "weekday": 3,
+        "start_period": 6,
+        "end_period": 7,
+        "weeks": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+        "hard": true
+      }
+    ]
+  },
+  "preferences": {
+    "avoid_early_8am": true,
+    "preferred_campuses": ["高新区", "东区"],
+    "prefer_free_half_day": true,
+    "min_icourse_score": 8.0,
+    "max_semester_credits": 16.0,
+    "custom_notes": "优先选择高新区开课且给分较好的班次，尽量避开周三下午组会"
+  }
+}
