@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from flask import Blueprint, jsonify, request
+import json
+
+from flask import Blueprint, Response, flash, jsonify, redirect, render_template, request, url_for
 import psycopg
 
-from app.db import get_db
+from app.db import get_db, run_migrations
 from app.repositories import plan_repo, rule_repo
 from app.services.ai_advisor_service import ask_deepseek_advisor, parse_rules_with_ai
 from app.services.candidate_service import (
@@ -26,11 +28,140 @@ from app.services.plan_service import (
     MemberNotFoundError,
     PlanError,
     PlanNotFoundError,
+    add_member_busy_slot,
+    add_plan_member,
+    delete_member_busy_slot,
+    get_plan_page_data,
+    remove_plan_member,
+    toggle_member_completed_course,
+    toggle_member_lock,
     update_member_locks,
+    update_member_rule_overrides,
+    update_member_rule_template,
 )
 from app.services.student_profile_validator import StudentProfileValidationError
 
 bp = Blueprint("planner", __name__)
+
+
+# ============================================================================
+# 服务端 HTML 页面与交互表单路由（不含 AI 界面，AI 界面在独立分支接入）
+# ============================================================================
+
+
+@bp.get("/")
+def index():
+    """首页自动跳转至默认共享计划；若库未初始化则展示引导页。"""
+    try:
+        conn = get_db()
+        plan_id = plan_repo.get_default_plan_id(conn)
+        if plan_id:
+            return redirect(url_for("planner.plan_detail", plan_id=plan_id))
+        return render_template("setup_hint.html", db_connected=True, error_message=None)
+    except psycopg.errors.UndefinedTable:
+        return render_template("setup_hint.html", db_connected=True, error_message="PostgreSQL 已连接，但尚未执行建表迁移。")
+    except psycopg.Error as exc:
+        return render_template("setup_hint.html", db_connected=False, error_message=str(exc)), 503
+
+
+@bp.post("/setup/init-demo")
+def setup_init_demo():
+    """在 PostgreSQL 已启动时一键执行迁移并按 Model 1-4 导入演示数据。"""
+    try:
+        conn = get_db()
+        run_migrations(conn, reset=False)
+        seed_demo_plan(conn)
+        flash("已完成 PostgreSQL 建表迁移并导入演示数据（含培养方案规则、开课与评课快照）。", "success")
+        return redirect(url_for("planner.plan_detail", plan_id="demo-plan"))
+    except psycopg.Error as exc:
+        return render_template("setup_hint.html", db_connected=False, error_message=str(exc)), 503
+
+
+@bp.get("/plans/<plan_id>")
+def plan_detail(plan_id: str):
+    """展示选课工作台：搜索筛选、培养方案学分进度、已选与自定占位及 13 节周课表。"""
+    selected_course = request.args.get("course")
+    search_query = request.args.get("q")
+    department = request.args.get("dept")
+    education_level = request.args.get("level")
+    try:
+        limit = int(request.args.get("limit") or 30)
+    except ValueError:
+        limit = 30
+    active_member_id = (request.args.get("member") or "").strip() or None
+    try:
+        conn = get_db()
+        page_data = get_plan_page_data(
+            conn,
+            plan_id=plan_id,
+            selected_course=selected_course,
+            search_query=search_query,
+            department=department,
+            education_level=education_level,
+            limit=limit,
+        )
+    except PlanNotFoundError as exc:
+        return render_template("setup_hint.html", db_connected=True, error_message=str(exc)), 404
+    except psycopg.errors.UndefinedTable:
+        return render_template("setup_hint.html", db_connected=True, error_message="PostgreSQL 已连接，但尚未执行建表迁移。")
+    except psycopg.Error as exc:
+        return render_template("setup_hint.html", db_connected=False, error_message=str(exc)), 503
+
+    members = page_data["members"]
+    active_member = next((m for m in members if m["member_id"] == active_member_id), None) or (members[0] if members else None)
+    return render_template("plan_detail.html", active_member=active_member, **page_data)
+
+
+@bp.post("/plans/<plan_id>/locks")
+def update_locks_form(plan_id: str):
+    """表单提交某成员的锁定班次更新（Model 4 事务 T1：单事务提交或失败回滚）。"""
+    member_id = (request.form.get("member_id") or "").strip()
+    section_ids = request.form.getlist("section_ids")
+    course_param = request.form.get("course") or None
+
+    conn = get_db()
+    try:
+        saved_ids = update_member_locks(conn, plan_id=plan_id, member_id=member_id, section_ids=section_ids)
+        summary_txt = ", ".join(saved_ids) if saved_ids else "（无锁定班次）"
+        flash(f"已保存成员 {member_id} 的锁定班次：{summary_txt}", "success")
+    except PlanNotFoundError as exc:
+        flash(str(exc), "error")
+        return redirect(url_for("planner.index"))
+    except (PlanError, psycopg.Error) as exc:
+        flash(f"改课失败，事务已完整回滚，原锁定记录未受影响：{exc}", "error")
+
+    return redirect(url_for("planner.plan_detail", plan_id=plan_id, course=course_param))
+
+
+@bp.post("/plans/<plan_id>/reset-demo")
+def reset_demo(plan_id: str):
+    """重置为初始演示数据（甲 085410 人工智能 × 乙 085404 计算机技术）。"""
+    conn = get_db()
+    try:
+        seed_demo_plan(conn)
+        flash("已重置为初始演示状态（甲锁定 CS201-01 + 周三组会占位，乙暂无锁课）。", "success")
+    except psycopg.Error as exc:
+        flash(f"重置演示数据失败：{exc}", "error")
+    return redirect(url_for("planner.plan_detail", plan_id=plan_id))
+
+
+@bp.get("/plans/<plan_id>/members/<member_id>/download")
+def download_member_profile(plan_id: str, member_id: str):
+    """一键下载成员的 Model 3 StudentProfile JSON 文件，便于 QQ/微信发给好友联合选课。"""
+    conn = get_db()
+    try:
+        profile_json = export_student_profile(conn, plan_id, member_id)
+    except LookupError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 404
+
+    payload = json.dumps(profile_json, ensure_ascii=False, indent=2)
+    return Response(
+        payload,
+        mimetype="application/json; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="student-profile-{plan_id}-{member_id}.json"'
+        },
+    )
 
 
 @bp.get("/api/health")
@@ -226,6 +357,152 @@ def api_ai_parse_rules():
         return jsonify(contract)
     except ValueError as exc:
         return jsonify({"ok": False, "error": str(exc)}), 400
+
+
+@bp.post("/api/plans/<plan_id>/members/<member_id>/locks/toggle")
+def api_toggle_member_lock(plan_id: str, member_id: str):
+    """一键加入/退选单个班次（课程卡片与课表色块直接调用）。"""
+    payload = request.get_json(silent=True) or {}
+    section_id = str(payload.get("section_id") or "").strip()
+    action = payload.get("action")
+    if not section_id:
+        return jsonify({"ok": False, "error": "section_id is required"}), 400
+    conn = get_db()
+    try:
+        res = toggle_member_lock(conn, plan_id, member_id, section_id, action=action)
+        return jsonify({"ok": True, **res})
+    except (PlanNotFoundError, MemberNotFoundError) as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 404
+    except (PlanError, psycopg.Error) as exc:
+        return jsonify({"ok": False, "rolled_back": True, "error": str(exc)}), 400
+
+
+@bp.post("/api/plans/<plan_id>/members/<member_id>/completed/toggle")
+def api_toggle_completed_course(plan_id: str, member_id: str):
+    """一键标记/取消标记已修课程。"""
+    payload = request.get_json(silent=True) or {}
+    course_code = str(payload.get("course_code") or "").strip()
+    if not course_code:
+        return jsonify({"ok": False, "error": "course_code is required"}), 400
+    conn = get_db()
+    try:
+        res = toggle_member_completed_course(
+            conn,
+            plan_id,
+            member_id,
+            course_code,
+            course_name=payload.get("course_name"),
+            credits=payload.get("credits"),
+            action=payload.get("action"),
+        )
+        return jsonify({"ok": True, **res})
+    except (PlanNotFoundError, MemberNotFoundError) as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 404
+    except (PlanError, psycopg.Error) as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
+@bp.post("/api/plans/<plan_id>/members/<member_id>/template")
+def api_update_member_template(plan_id: str, member_id: str):
+    """切换成员绑定的培养方案规则模板。"""
+    payload = request.get_json(silent=True) or {}
+    tpl_id = payload.get("rule_template_id") or None
+    nickname = payload.get("nickname")
+    conn = get_db()
+    try:
+        updated = update_member_rule_template(conn, plan_id, member_id, tpl_id, nickname=nickname)
+        return jsonify({"ok": True, **updated})
+    except (PlanNotFoundError, MemberNotFoundError) as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 404
+    except (PlanError, psycopg.Error) as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
+@bp.post("/api/plans/<plan_id>/members/<member_id>/rule-overrides")
+def api_update_member_rule_overrides(plan_id: str, member_id: str):
+    """保存成员个人学分下限/上限微调（写入 plan_members.rule_overrides）。"""
+    payload = request.get_json(silent=True) or {}
+    overrides = payload.get("rule_overrides")
+    if not isinstance(overrides, list):
+        return jsonify({"ok": False, "error": "rule_overrides (list) is required"}), 400
+    conn = get_db()
+    try:
+        saved = update_member_rule_overrides(conn, plan_id, member_id, overrides)
+        return jsonify({"ok": True, "rule_overrides": saved})
+    except (PlanNotFoundError, MemberNotFoundError) as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 404
+    except (PlanError, ValueError, psycopg.Error) as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
+@bp.post("/api/plans/<plan_id>/members")
+def api_add_plan_member(plan_id: str):
+    """向当前工作台添加一位共同选课好友（支持直接新建或传入 StudentProfile JSON）。"""
+    payload = request.get_json(silent=True) or {}
+    conn = get_db()
+    try:
+        if isinstance(payload.get("profile_json"), dict):
+            existing = plan_repo.list_plan_members(conn, plan_id)
+            used_ids = {m["member_id"] for m in existing}
+            new_id = next((ch for ch in "ABCDEFGHIJKLMN" if ch not in used_ids), f"M{len(existing) + 1}")
+            res = import_student_profile(conn, plan_id, new_id, payload["profile_json"])
+            return jsonify({"ok": True, **res})
+        nickname = str(payload.get("nickname") or "").strip()
+        tpl_id = str(payload.get("rule_template_id") or "").strip() or None
+        created = add_plan_member(conn, plan_id, nickname=nickname, rule_template_id=tpl_id)
+        return jsonify({"ok": True, **created})
+    except (PlanNotFoundError, ImportPlanNotFoundError) as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 404
+    except (PlanError, StudentProfileValidationError, ValueError, psycopg.Error) as exc:
+        return jsonify({"ok": False, "rolled_back": True, "error": str(exc)}), 400
+
+
+@bp.delete("/api/plans/<plan_id>/members/<member_id>")
+def api_remove_plan_member(plan_id: str, member_id: str):
+    """移除一位好友（至少保留 1 位当前用户）。"""
+    conn = get_db()
+    try:
+        remove_plan_member(conn, plan_id, member_id)
+        return jsonify({"ok": True, "removed_member_id": member_id})
+    except (PlanNotFoundError, MemberNotFoundError) as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 404
+    except (PlanError, psycopg.Error) as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
+@bp.post("/api/plans/<plan_id>/members/<member_id>/busy-slots")
+def api_add_busy_slot(plan_id: str, member_id: str):
+    """添加个人自定义占位时段。"""
+    payload = request.get_json(silent=True) or {}
+    conn = get_db()
+    try:
+        slot = add_member_busy_slot(
+            conn,
+            plan_id,
+            member_id,
+            label=str(payload.get("label") or ""),
+            weekday=int(payload.get("weekday", 1)),
+            start_period=int(payload.get("start_period", 1)),
+            end_period=int(payload.get("end_period", 2)),
+            weeks=payload.get("weeks") or list(range(1, 17)),
+            hard=bool(payload.get("hard", True)),
+        )
+        return jsonify({"ok": True, "slot": slot})
+    except (PlanNotFoundError, MemberNotFoundError) as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 404
+    except (PlanError, ValueError, psycopg.Error) as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
+@bp.delete("/api/plans/<plan_id>/members/<member_id>/busy-slots/<int:slot_id>")
+def api_delete_busy_slot(plan_id: str, member_id: str, slot_id: int):
+    """删除个人自定义占位时段。"""
+    conn = get_db()
+    try:
+        delete_member_busy_slot(conn, plan_id, member_id, slot_id)
+        return jsonify({"ok": True, "deleted_slot_id": slot_id})
+    except PlanNotFoundError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 404
 
 
 @bp.post("/api/demo/reset")

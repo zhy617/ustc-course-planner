@@ -1,0 +1,494 @@
+{% extends "base.html" %}
+
+{% block title %}选课工作台 · 科大选课助手{% endblock %}
+
+{% block topbar_left %}
+  <span class="semester-badge mono">{{ plan.semester }}</span>
+  {% if active_member %}
+    <span class="credit-pill tabular">已选 {{ "%.1f"|format(active_member.selected_credits or 0) }} 学分</span>
+  {% endif %}
+  {% if members|length > 1 %}
+    <div class="member-pills" aria-label="成员切换">
+      {% for m in members %}
+        <span class="member-pill {% if active_member and m.member_id == active_member.member_id %}active{% endif %}">
+          <a href="{{ url_for('planner.plan_detail', plan_id=plan.plan_id, member=m.member_id, q=search_query or None, dept=selected_department or None, level=selected_level or None) }}"
+             style="color: inherit; text-decoration: none;">{{ m.nickname }}</a>
+          {% if not loop.first %}
+            <button type="button" class="member-pill-rm" title="移除 {{ m.nickname }}"
+                    onclick="window.plannerApp.removeFriend('{{ m.member_id }}', '{{ m.nickname }}')">×</button>
+          {% endif %}
+        </span>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endblock %}
+
+{% block topbar_center %}
+  <label for="week-filter" style="font-size:12px; color:var(--text-muted);">教学周</label>
+  <select id="week-filter" class="control-select tabular" aria-label="选择教学周">
+    <option value="ALL">全部周次 (1–18周)</option>
+    {% for w in range(1, 19) %}
+      <option value="{{ w }}">第 {{ w }} 周</option>
+    {% endfor %}
+  </select>
+{% endblock %}
+
+{% block topbar_right %}
+  {% if active_member %}
+    <a class="btn" href="{{ url_for('planner.download_member_profile', plan_id=plan.plan_id, member_id=active_member.member_id) }}">
+      导出 JSON
+    </a>
+  {% endif %}
+  <button type="button" class="btn btn-primary" onclick="window.plannerApp.openFriendModal()">
+    + 添加好友
+  </button>
+{% endblock %}
+
+{% block content %}
+{% set cur_id = active_member.member_id if active_member else '' %}
+{% set cur_locked_ids = active_member.locked_section_ids if active_member else [] %}
+{% set cur_completed = active_member.completed_course_codes if active_member else [] %}
+{% set has_friends = members|length > 1 %}
+{% set has_template = active_member and active_member.rule_template_id %}
+
+<main class="workbench" id="planner-root"
+      data-plan-id="{{ plan.plan_id }}"
+      data-active-member-id="{{ cur_id }}">
+
+  <!-- ================= Left Sidebar ================= -->
+  <aside class="sidebar">
+    <div class="sidebar-head">
+      <div class="template-bar">
+        <label for="template-select">培养方案</label>
+        <select id="template-select" class="control-select"
+                onchange="window.plannerApp.changeTemplate(this.value)">
+          <option value="" {% if not has_template %}selected{% endif %}>
+            暂不绑定培养方案（纯排课模式）
+          </option>
+          {% for tpl in available_templates %}
+            <option value="{{ tpl.template_id }}"
+                    {% if active_member and active_member.rule_template_id == tpl.template_id %}selected{% endif %}>
+              {{ tpl.title }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab-btn active" data-tab="browse" role="tab" aria-selected="true">
+        找课 / 选课 <span class="tab-count tabular">{{ candidates|length }}</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="selected" role="tab" aria-selected="false">
+        已选 & 占位 <span class="tab-count tabular">{{ (active_member.locked_sections|length if active_member else 0) + (active_member.busy_slots|length if active_member else 0) }}</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="audit" role="tab" aria-selected="false">
+        学分进度
+      </button>
+    </div>
+
+    <!-- Tab 1: Browse & Select Courses -->
+    <section class="tab-pane active" id="tab-browse">
+      <form class="search-form" method="get" action="{{ url_for('planner.plan_detail', plan_id=plan.plan_id) }}" id="course-filter-form">
+        <input type="hidden" name="member" value="{{ cur_id }}" />
+        <input type="text" name="q" value="{{ search_query }}" class="control-input"
+               placeholder="搜课程名 / 课号 / 教师 / 学院..." />
+        <button type="submit" class="btn btn-primary btn-sm">搜索</button>
+        {% if search_query or selected_department or selected_level %}
+          <a class="btn btn-ghost btn-sm"
+             href="{{ url_for('planner.plan_detail', plan_id=plan.plan_id, member=cur_id) }}">重置</a>
+        {% endif %}
+      </form>
+
+      <div class="filter-row">
+        <select name="dept" form="course-filter-form" class="control-select" aria-label="按开课学院筛选"
+                onchange="document.getElementById('course-filter-form').submit()">
+          <option value="">全部开课单位</option>
+          {% for dept in departments %}
+            <option value="{{ dept }}" {% if selected_department == dept %}selected{% endif %}>{{ dept }}</option>
+          {% endfor %}
+        </select>
+
+        <select name="level" form="course-filter-form" class="control-select" style="max-width:118px;" aria-label="按本硕层次筛选"
+                onchange="document.getElementById('course-filter-form').submit()">
+          <option value="">全部层次</option>
+          <option value="grad" {% if selected_level == 'grad' %}selected{% endif %}>研究生</option>
+          <option value="undergrad" {% if selected_level == 'undergrad' %}selected{% endif %}>本科生</option>
+        </select>
+      </div>
+
+      <div class="chip-row" id="client-filter-chips">
+        <button type="button" class="filter-chip active" data-filter="all">全部</button>
+        <button type="button" class="filter-chip" data-filter="no-conflict">仅看无冲突</button>
+        {% if has_template %}
+          <button type="button" class="filter-chip" data-filter="gap-fill">仅看补缺口</button>
+        {% endif %}
+        {% if has_friends %}
+          <button type="button" class="filter-chip" data-filter="joint-ok">共同无冲突</button>
+        {% endif %}
+      </div>
+
+      {% if not candidates %}
+        <div class="empty-state">
+          未找到符合条件的开课班次，试试换个关键词或清空筛选条件。
+        </div>
+      {% else %}
+        <div class="course-list" id="course-list">
+          {% for c in candidates %}
+            {% set my_res = namespace(item=None) %}
+            {% set friend_conflict = namespace(flag=false) %}
+            {% for mr in c.member_results %}
+              {% if mr.member_id == cur_id %}
+                {% set my_res.item = mr %}
+              {% elif mr.has_hard_conflict %}
+                {% set friend_conflict.flag = true %}
+              {% endif %}
+            {% endfor %}
+
+            {% set is_locked = c.section_id in cur_locked_ids %}
+            {% set is_done = c.course_code in cur_completed %}
+            {% set my_conflict = (my_res.item.has_hard_conflict if my_res.item else false) and (not is_locked) %}
+            {% set fills_gap = (my_res.item.credit_impact.fills_gap if (my_res.item and my_res.item.credit_impact) else false) %}
+            {% set joint_ok = (not my_conflict) and (not friend_conflict.flag) %}
+
+            <article class="course-card {% if is_locked %}is-selected{% endif %} {% if my_conflict %}has-conflict{% endif %}"
+                     data-section-id="{{ c.section_id }}"
+                     data-course-code="{{ c.course_code }}"
+                     data-course-name="{{ c.course_name }}"
+                     data-credits="{{ c.credits }}"
+                     data-conflict="{{ '1' if my_conflict else '0' }}"
+                     data-gap="{{ '1' if fills_gap else '0' }}"
+                     data-joint-ok="{{ '1' if joint_ok else '0' }}">
+              <div class="card-top">
+                <div class="card-title-group">
+                  <span class="card-code mono">{{ c.section_id }}</span>
+                  <span class="card-name">{{ c.course_name }}</span>
+                  <span class="card-credits tabular">{{ c.credits }}学分</span>
+                </div>
+                <div class="card-actions">
+                  <button type="button"
+                          class="btn btn-xs {% if is_locked %}btn-selected{% else %}btn-primary{% endif %}"
+                          onclick="window.plannerApp.toggleLock('{{ c.section_id }}')">
+                    {% if is_locked %}✓ 已在课表{% else %}+ 加入课表{% endif %}
+                  </button>
+                  <button type="button"
+                          class="btn btn-xs {% if is_done %}btn-selected{% endif %}"
+                          title="标记为历史已修课程"
+                          onclick="window.plannerApp.toggleCompleted('{{ c.course_code }}', '{{ c.course_name|e }}', {{ c.credits }})">
+                    {% if is_done %}✓ 已修{% else %}标为已修{% endif %}
+                  </button>
+                </div>
+              </div>
+
+              <div class="card-meta">
+                <span>{{ c.instructor_name }}</span>
+                {% if c.campus %}<span>{{ c.campus }}</span>{% endif %}
+                {% if c.department %}<span>{{ c.department }}</span>{% endif %}
+                <span class="tabular">{{ c.meetings_display or '时间待定' }}</span>
+              </div>
+
+              <div class="card-tags">
+                {% if my_conflict %}
+                  <span class="tag tag-err">时间冲突</span>
+                {% endif %}
+
+                {% if c.review and c.review.icourse_score is not none %}
+                  <span class="tag tag-accent tabular">评课 {{ "%.1f"|format(c.review.icourse_score) }} ({{ c.review.review_count }}评)</span>
+                {% endif %}
+
+                {% if has_template and my_res.item and my_res.item.credit_impact %}
+                  {% if my_res.item.credit_impact.bucket_label %}
+                    <span class="tag">{{ my_res.item.credit_impact.bucket_label }}</span>
+                  {% endif %}
+                  {% if fills_gap %}
+                    <span class="tag tag-ok">补 {{ my_res.item.credit_impact.gap_rules|length }} 项缺口</span>
+                  {% endif %}
+                {% endif %}
+
+                {% if has_friends %}
+                  {% if joint_ok %}
+                    <span class="tag tag-ok">共同无冲突</span>
+                  {% elif friend_conflict.flag %}
+                    <span class="tag tag-warn">好友时段冲突</span>
+                  {% endif %}
+                {% endif %}
+              </div>
+            </article>
+          {% endfor %}
+        </div>
+
+        {% if has_more %}
+          <div style="margin-top:12px; text-align:center;">
+            <a class="btn btn-sm" style="width:100%;"
+               href="{{ url_for('planner.plan_detail', plan_id=plan.plan_id, member=cur_id, q=search_query or None, dept=selected_department or None, level=selected_level or None, limit=limit + 30) }}">
+              加载更多班次（当前 {{ candidates|length }} 条）
+            </a>
+          </div>
+        {% endif %}
+      {% endif %}
+    </section>
+
+    <!-- Tab 2: Selected Courses & Busy Slots -->
+    <section class="tab-pane" id="tab-selected">
+      <div class="section-block">
+        <h3>
+          <span>本学期已选班次</span>
+          <span class="tabular">{{ active_member.selected_credits if active_member else 0 }} 学分</span>
+        </h3>
+        {% if active_member and active_member.locked_sections %}
+          {% for lk in active_member.locked_sections %}
+            <div class="compact-row">
+              <div class="compact-row-main">
+                <div class="compact-row-title">
+                  <span class="mono" style="color:var(--accent); font-size:11.5px;">{{ lk.section_id }}</span>
+                  {{ lk.course_name }}
+                  <span class="tabular" style="color:var(--text-muted); font-weight:400;">{{ lk.credits }}学分</span>
+                </div>
+                <div class="compact-row-sub tabular">{{ lk.instructor_name }} · {{ lk.meetings_display or '时间待定' }}</div>
+              </div>
+              <button type="button" class="btn btn-xs btn-danger-ghost"
+                      onclick="window.plannerApp.toggleLock('{{ lk.section_id }}')">退选</button>
+            </div>
+          {% endfor %}
+        {% else %}
+          <div class="empty-state">尚未加入任何课程，可在「找课 / 选课」中一键加入。</div>
+        {% endif %}
+      </div>
+
+      <div class="section-block">
+        <h3><span>个人自定占位</span></h3>
+        {% if active_member and active_member.busy_slots %}
+          {% for bs in active_member.busy_slots %}
+            <div class="compact-row">
+              <div class="compact-row-main">
+                <div class="compact-row-title">
+                  {{ bs.label }}
+                  <span class="tag {% if bs.hard %}tag-err{% else %}tag-warn{% endif %}">{{ '硬占位' if bs.hard else '软提醒' }}</span>
+                </div>
+                <div class="compact-row-sub tabular">周{{ ['一','二','三','四','五','六','日'][bs.weekday - 1] }} 第{{ bs.start_period }}-{{ bs.end_period }}节</div>
+              </div>
+              <button type="button" class="btn btn-xs btn-danger-ghost"
+                      onclick="window.plannerApp.deleteBusySlot({{ bs.slot_id }})">删除</button>
+            </div>
+          {% endfor %}
+        {% endif %}
+
+        <form class="busy-form" id="busy-slot-form" onsubmit="window.plannerApp.addBusySlot(event)">
+          <input type="text" id="busy-label" class="control-input" placeholder="添加占位（如：实验室组会、助教答疑）" required />
+          <div class="busy-form-grid">
+            <select id="busy-weekday" class="control-select">
+              <option value="1">周一</option>
+              <option value="2">周二</option>
+              <option value="3">周三</option>
+              <option value="4">周四</option>
+              <option value="5">周五</option>
+              <option value="6">周六</option>
+              <option value="7">周日</option>
+            </select>
+            <input type="number" id="busy-start" class="control-input tabular" min="1" max="13" value="8" placeholder="起节" />
+            <input type="number" id="busy-end" class="control-input tabular" min="1" max="13" value="9" placeholder="止节" />
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <label style="font-size:12px; color:var(--text-secondary); display:inline-flex; align-items:center; gap:5px;">
+              <input type="checkbox" id="busy-hard" checked /> 计入硬冲突
+            </label>
+            <button type="submit" class="btn btn-sm btn-primary">添加占位</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- Tab 3: Credit Progress & Inline Rule Overrides -->
+    <section class="tab-pane" id="tab-audit">
+      <div class="credit-summary-grid">
+        <div class="stat-box">
+          <div class="stat-label">本学期已选</div>
+          <div class="stat-value tabular">{{ active_member.selected_credits if active_member else 0 }} <span style="font-size:12px; font-weight:400; color:var(--text-muted);">学分</span></div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">已标记历史已修</div>
+          <div class="stat-value tabular">{{ active_member.completed_credits if active_member else 0 }} <span style="font-size:12px; font-weight:400; color:var(--text-muted);">学分</span></div>
+        </div>
+      </div>
+
+      {% if active_member and active_member.credit_audit %}
+        {% set audit = active_member.credit_audit %}
+        {% set ov_map = namespace(d={}) %}
+        {% for ov in (active_member.rule_overrides or []) %}
+          {% set _ = ov_map.d.update({ov.rule_id: ov}) %}
+        {% endfor %}
+
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <span style="font-size:12px; color:var(--text-secondary);">可直接微调各项学分门槛（仅影响个人档案）</span>
+          <div style="display:flex; gap:6px;">
+            {% if active_member.rule_overrides %}
+              <button type="button" class="btn btn-xs btn-ghost" onclick="window.plannerApp.resetRuleOverrides()">恢复默认</button>
+            {% endif %}
+            <button type="button" class="btn btn-xs btn-primary" onclick="window.plannerApp.saveRuleOverrides()">保存微调</button>
+          </div>
+        </div>
+
+        <div id="audit-rules-list">
+          {% for rule in audit.rules %}
+            {% set target = rule.min_credits or rule.max_credits or 1 %}
+            {% set pct = ((rule.earned_credits / target) * 100) if target else 0 %}
+            {% if pct > 100 %}{% set pct = 100 %}{% endif %}
+            {% set cur_ov = ov_map.d.get(rule.rule_id, {}) %}
+            <div class="audit-card" data-rule-id="{{ rule.rule_id }}">
+              <div class="audit-head">
+                <span>{{ rule.label }}</span>
+                <span class="tabular {% if rule.satisfied %}tag tag-ok{% else %}tag{% endif %}">
+                  {{ "%.1f"|format(rule.earned_credits) }}
+                  {% if rule.min_credits is not none %}/ ≥{{ rule.min_credits }}{% endif %}
+                  {% if rule.max_credits is not none %} (≤{{ rule.max_credits }}){% endif %}
+                </span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill {% if rule.satisfied %}done{% endif %}" style="width: {{ pct }}%;"></div>
+              </div>
+              <div class="override-row">
+                {% if rule.min_credits is not none %}
+                  <label>最低学分</label>
+                  <input type="number" step="0.5" min="0" class="override-input tabular"
+                         data-field="min_credits" data-default="{{ rule.min_credits }}"
+                         value="{{ cur_ov.get('min_credits', rule.min_credits) }}" />
+                {% endif %}
+                {% if rule.max_credits is not none %}
+                  <label>上限学分</label>
+                  <input type="number" step="0.5" min="0" class="override-input tabular"
+                         data-field="max_credits" data-default="{{ rule.max_credits }}"
+                         value="{{ cur_ov.get('max_credits', rule.max_credits) }}" />
+                {% endif %}
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="empty-state">
+          <div style="font-weight:600; color:var(--text-primary); margin-bottom:4px;">当前为纯排课模式</div>
+          <div>系统已自动为你统计本学期已选学分与时间冲突。如需核对毕业学分缺口，可在左上方「培养方案」下拉框选择对应专业模板（也支持后续自由微调学分门槛）。</div>
+        </div>
+      {% endif %}
+    </section>
+  </aside>
+
+  <!-- ================= Right Canvas: 13-Period Timetable ================= -->
+  <section class="canvas-pane">
+    <div class="canvas-toolbar">
+      <div class="legend">
+        <span class="legend-item"><span class="dot dot-selected"></span>已选课程</span>
+        <span class="legend-item"><span class="dot dot-busy"></span>自定占位</span>
+        <span class="legend-item"><span class="dot dot-preview"></span>悬停预览</span>
+        <span class="legend-item"><span class="dot dot-conflict"></span>冲突提示</span>
+        {% if has_friends %}
+          <span class="legend-item"><span class="dot dot-friend"></span>好友时段</span>
+        {% endif %}
+      </div>
+
+      {% if has_friends %}
+        <label class="overlay-toggle">
+          <input type="checkbox" id="toggle-friend-overlay" checked />
+          叠加好友已选时段
+        </label>
+      {% else %}
+        <span style="font-size:12px; color:var(--text-muted);">悬停左侧课程卡可实时预览落位；点击色块右上角 × 直接退选</span>
+      {% endif %}
+    </div>
+
+    <div class="timetable-shell">
+      <div class="tt-grid" id="timetable-grid"></div>
+    </div>
+  </section>
+</main>
+
+<!-- ================= Add Friend / Import JSON Modal ================= -->
+<div class="modal-backdrop" id="friend-modal" aria-hidden="true">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="friend-modal-title">
+    <div class="modal-header">
+      <span id="friend-modal-title">添加好友共同选课（免账号）</span>
+      <button type="button" class="btn btn-xs btn-ghost" onclick="window.plannerApp.closeFriendModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div>
+        <label class="field-label" for="friend-nickname">方式一：直接新建好友</label>
+        <input type="text" id="friend-nickname" class="control-input" style="width:100%;" placeholder="好友昵称（如：室友）" />
+      </div>
+      <div>
+        <label class="field-label" for="friend-template">好友培养方案（可选）</label>
+        <select id="friend-template" class="control-select" style="width:100%;">
+          <option value="">暂不绑定（纯排课对比）</option>
+          {% for tpl in available_templates %}
+            <option value="{{ tpl.template_id }}">{{ tpl.title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div style="border-top:1px solid var(--border-hairline); padding-top:12px;">
+        <label class="field-label" for="friend-json">方式二：粘贴好友导出的 StudentProfile JSON</label>
+        <textarea id="friend-json" class="mono" placeholder='{"schema_version": "1.0.0", ...}'></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn" onclick="window.plannerApp.closeFriendModal()">取消</button>
+      <button type="button" class="btn btn-primary" onclick="window.plannerApp.submitFriend()">确认添加</button>
+    </div>
+  </div>
+</div>
+
+<!-- Safe JSON payload for client-side timetable rendering -->
+{% set safe_members = [] %}
+{% for m in members %}
+  {% set m_locks = [] %}
+  {% for lk in m.locked_sections %}
+    {% set _ = m_locks.append({
+      "section_id": lk.get("section_id", ""),
+      "course_code": lk.get("course_code", ""),
+      "course_name": lk.get("course_name", ""),
+      "instructor_name": lk.get("instructor_name", ""),
+      "meetings": lk.get("meetings", [])
+    }) %}
+  {% endfor %}
+  {% set m_busy = [] %}
+  {% for bs in m.busy_slots %}
+    {% set _ = m_busy.append({
+      "slot_id": bs.get("slot_id"),
+      "label": bs.get("label", ""),
+      "weekday": bs.get("weekday", 1),
+      "start_period": bs.get("start_period", 1),
+      "end_period": bs.get("end_period", 1),
+      "weeks": bs.get("weeks", []),
+      "hard": bs.get("hard", True)
+    }) %}
+  {% endfor %}
+  {% set _ = safe_members.append({
+    "member_id": m.get("member_id", ""),
+    "nickname": m.get("nickname", ""),
+    "locked_sections": m_locks,
+    "busy_slots": m_busy
+  }) %}
+{% endfor %}
+
+{% set safe_candidates = {} %}
+{% for c in candidates %}
+  {% set _ = safe_candidates.update({
+    c.get("section_id", ""): {
+      "section_id": c.get("section_id", ""),
+      "course_code": c.get("course_code", ""),
+      "course_name": c.get("course_name", ""),
+      "meetings": c.get("meetings", [])
+    }
+  }) %}
+{% endfor %}
+
+<script id="planner-data" type="application/json">
+{{ {
+  "planId": plan.plan_id,
+  "activeMemberId": cur_id,
+  "members": safe_members,
+  "candidatesById": safe_candidates
+} | tojson }}
+</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/planner.js') }}"></script>
+{% endblock %}

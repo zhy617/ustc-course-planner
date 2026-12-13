@@ -148,6 +148,11 @@ def list_candidates(
     plan_id: str,
     course_code: str | None = None,
     *,
+    search_query: str | None = None,
+    department: str | None = None,
+    education_level: str | None = None,
+    limit: int | None = None,
+    offset: int = 0,
     members: list[dict[str, Any]] | None = None,
     bundles_by_member: dict[str, dict[str, Any] | None] | None = None,
     audits_by_member: dict[str, dict[str, Any] | None] | None = None,
@@ -162,6 +167,11 @@ def list_candidates(
         conn,
         semester=plan["semester"],
         course_code=course_code,
+        search_query=search_query,
+        department=department,
+        education_level=education_level,
+        limit=limit,
+        offset=offset,
     )
     if not sections:
         return []

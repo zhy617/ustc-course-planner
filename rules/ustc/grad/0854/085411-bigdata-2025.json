@@ -1,0 +1,60 @@
+{
+  "$schema": "../../../schema/rule-profile.schema.json",
+  "schema_version": "1.0",
+  "extends": [
+    "ustc/grad/0854/base-2025"
+  ],
+  "meta": {
+    "id": "ustc/grad/0854/085411-bigdata-2025",
+    "school": "USTC",
+    "degree_level": "master_prof",
+    "college": "电子信息（0854）全校通用培养方案 / 人工智能与数据科学学院",
+    "category_code": "0854",
+    "major_code": "085411",
+    "major_name": "大数据技术与工程",
+    "title": "电子信息专硕 · 大数据技术与工程（085411，2025版）",
+    "cohort_years": [2025, 2026],
+    "is_abstract": false,
+    "source": {
+      "doc_title": "中国科学技术大学电子信息专业硕士研究生培养方案（2025 版）表1（第7、12页）",
+      "verified_at": "2026-12-13",
+      "contributors": ["SA26229069"]
+    }
+  },
+  "pools": {
+    "domain_foundation": {
+      "label": "大数据技术与工程（085411）专业基础课",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "DSCI6001P", "name": "数据科学基础", "credits": 3.0, "hours": "60" },
+          { "code": "DSCI6002P", "name": "深度学习", "credits": 4.0, "hours": "80" },
+          { "code": "DSCI6003P", "name": "强化学习", "credits": 4.0, "hours": "80" },
+          { "code": "COMP6102P", "name": "并行算法", "credits": 3.0, "hours": "60" },
+          { "code": "COMP6109P", "name": "高级人工智能", "credits": 3.0, "hours": "60" },
+          { "code": "COMP6110P", "name": "机器学习与知识发现", "credits": 3.5, "hours": "60/20" },
+          { "code": "COMP6002P", "name": "组合数学", "credits": 3.0, "hours": "60" },
+          { "code": null, "name": "机器学习系统", "credits": 3.0, "hours": "60", "note": "方案原标注 NEW" },
+          { "code": null, "name": "大模型与生成式人工智能", "credits": 3.0, "hours": "60", "note": "方案原标注 NEW" }
+        ]
+      }
+    },
+    "domain_elective": {
+      "label": "大数据技术与工程（085411）专业选修课",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "STAT6609P", "name": "统计计算", "credits": 2.0, "hours": "40" },
+          { "code": "MSAE6403P", "name": "大数据决策", "credits": 2.0, "hours": "40" },
+          { "code": "COMP6105P", "name": "高级软件工程", "credits": 3.0, "hours": "60" },
+          { "code": "COMP6223P", "name": "社会计算", "credits": 2.5, "hours": "40/20" },
+          { "code": "COMP6211P", "name": "高级计算机图形学", "credits": 3.0, "hours": "60" },
+          { "code": "COMP6217P", "name": "智能物联网", "credits": 3.0, "hours": "40/40" },
+          { "code": "DSCI6401P", "name": "数据可视化", "credits": 3.0, "hours": "60" },
+          { "code": null, "name": "人工智能与分子科学（新开课）", "credits": 2.0, "hours": "30/20", "note": "方案原标注 NEW" },
+          { "code": null, "name": "人工智能在材料科学中的应用（新开课）", "credits": 2.0, "hours": "40", "note": "方案原标注 NEW" }
+        ]
+      }
+    }
+  }
+}

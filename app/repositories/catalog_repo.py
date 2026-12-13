@@ -28,17 +28,59 @@ def list_courses_for_semester(conn: psycopg.Connection, semester: str) -> list[d
         return [dict(r) for r in cur.fetchall()]
 
 
+def list_departments_for_semester(conn: psycopg.Connection, semester: str) -> list[str]:
+    """查询指定学期开课班次涉及的全部开课单位（用于筛选下拉框，零硬编码）。"""
+    sql = """
+        SELECT DISTINCT c.department
+        FROM courses c
+        JOIN sections s ON s.course_code = c.course_code
+        WHERE s.semester = %s
+          AND c.department IS NOT NULL
+          AND btrim(c.department) <> ''
+        ORDER BY c.department;
+    """
+    with conn.cursor() as cur:
+        cur.execute(sql, (semester,))
+        return [str(r["department"]) for r in cur.fetchall()]
+
+
 def list_sections_with_meetings(
     conn: psycopg.Connection,
     semester: str,
     course_code: str | None = None,
+    *,
+    search_query: str | None = None,
+    department: str | None = None,
+    education_level: str | None = None,
+    limit: int | None = None,
+    offset: int = 0,
 ) -> list[dict[str, Any]]:
-    """查询指定学期（及可选课程号）的全部班次及其精确上课时段列表。"""
+    """查询指定学期（及可选课程号/关键词/开课单位/培养层次）的班次及其精确上课时段列表。"""
     params: list[Any] = [semester]
-    course_filter = ""
+    extra_clauses: list[str] = []
     if course_code:
-        course_filter = "AND s.course_code = %s"
+        extra_clauses.append("AND s.course_code = %s")
         params.append(course_code)
+    if search_query and search_query.strip():
+        like = f"%{search_query.strip()}%"
+        extra_clauses.append(
+            "AND (s.section_id ILIKE %s OR s.course_code ILIKE %s OR c.course_name ILIKE %s OR array_to_string(s.instructors, ' ') ILIKE %s OR COALESCE(c.department, '') ILIKE %s)"
+        )
+        params.extend([like, like, like, like, like])
+    if department and department.strip():
+        extra_clauses.append("AND c.department = %s")
+        params.append(department.strip())
+    if education_level and education_level.strip():
+        extra_clauses.append("AND c.education_level = %s")
+        params.append(education_level.strip())
+
+    limit_clause = ""
+    if limit is not None and limit > 0:
+        limit_clause = "LIMIT %s"
+        params.append(limit)
+    if offset and offset > 0:
+        limit_clause += " OFFSET %s"
+        params.append(int(offset))
 
     sec_sql = f"""
         SELECT
@@ -68,8 +110,9 @@ def list_sections_with_meetings(
         JOIN courses c ON c.course_code = s.course_code
         LEFT JOIN source_records sr ON sr.source_id = s.source_id
         WHERE s.semester = %s
-          {course_filter}
-        ORDER BY s.course_code, s.section_no, s.section_id;
+          {' '.join(extra_clauses)}
+        ORDER BY s.course_code, s.section_no, s.section_id
+        {limit_clause};
     """
 
     with conn.cursor() as cur:
