@@ -1,0 +1,70 @@
+{
+  "$schema": "../schema/rule-profile.schema.json",
+  "schema_version": "1.0",
+  "extends": [
+    "ustc/shared/grad-public-base"
+  ],
+  "meta": {
+    "id": "ustc/grad/<discipline>/<major>-<year>",
+    "school": "USTC",
+    "degree_level": "master_prof",
+    "college": "填写你的学院名称（如 人工智能与数据科学学院）",
+    "category_code": "填写一级学科/类别代码（如 0854 或 0812）",
+    "major_code": "填写具体专业或领域代码",
+    "major_name": "填写专业名称",
+    "title": "填写规则显示标题（如 XX专业硕士培养方案 2025版）",
+    "cohort_years": [2025],
+    "is_abstract": false,
+    "source": {
+      "doc_title": "填写培养方案来源文档名称",
+      "verified_at": "2026-12-13",
+      "contributors": ["your-github-id"]
+    }
+  },
+  "pools": {
+    "domain_foundation": {
+      "label": "本专业基础课",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "COURSE1001P", "name": "示例专业基础课", "credits": 3.0 }
+        ]
+      }
+    },
+    "domain_elective": {
+      "label": "本专业选修课",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "COURSE2001P", "name": "示例专业选修课", "credits": 3.0 }
+        ]
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "foundation-min",
+      "type": "threshold",
+      "label": "专业基础课不少于 8 学分",
+      "pools": ["domain_foundation"],
+      "metric": "credits",
+      "min": 8.0
+    },
+    {
+      "id": "pro-combined-min",
+      "type": "threshold",
+      "label": "专业基础 + 专业选修合计不少于 16 学分",
+      "pools": ["domain_foundation", "domain_elective"],
+      "metric": "credits",
+      "min": 16.0
+    }
+  ],
+  "rule_overrides": [
+    {
+      "id": "cross-major-transfer",
+      "max": 2,
+      "metric": "courses",
+      "label": "外专业课程最多认证 2 门计入专业选修"
+    }
+  ]
+}

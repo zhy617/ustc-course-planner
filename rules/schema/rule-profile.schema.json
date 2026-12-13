@@ -1,0 +1,373 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/zhy617/ustc-course-planner/rules/schema/rule-profile.schema.json",
+  "title": "USTC Graduation & Credit Rule Profile",
+  "description": "面向中国科学技术大学全校本/硕/博各专业的可扩展培养方案与学分认定规则模板（v1.0）。支持多基线继承、动态选课池、学分/门数阈值、受限折算、子方向组合及高阶替代。",
+  "type": "object",
+  "required": ["schema_version", "meta"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "可选 JSON Schema 相对路径，便于编辑器自动补全与校验。"
+    },
+    "schema_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "extends": {
+      "description": "继承的一个或多个父级规则模板 ID（按顺序合并，后者与子文件覆盖前者）。",
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      ]
+    },
+    "meta": {
+      "type": "object",
+      "required": ["id", "school", "degree_level", "title", "cohort_years", "is_abstract"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9/_-]+$",
+          "description": "全局唯一模板 ID，通常与 rules/ 下的相对路径（不含 .json）一致。"
+        },
+        "school": {
+          "type": "string",
+          "default": "USTC"
+        },
+        "degree_level": {
+          "type": "string",
+          "enum": ["undergrad", "master_acad", "master_prof", "phd", "direct_phd"]
+        },
+        "college": {
+          "type": "string",
+          "description": "所属学院或学部名称。"
+        },
+        "category_code": {
+          "type": "string",
+          "description": "一级学科或专业学位类别代码（如 0854、0812、0701），本科可填大类代码或留空。"
+        },
+        "major_code": {
+          "type": "string",
+          "description": "具体专业或培养领域代码（如 085410、080901）。"
+        },
+        "major_name": {
+          "type": "string"
+        },
+        "track": {
+          "type": "string",
+          "description": "培养方向或特色班名称（如 英才班、特色化创新试点班）。"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cohort_years": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 2015, "maximum": 2040 },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "is_abstract": {
+          "type": "boolean",
+          "description": "true 表示公共基线模板（仅供 extends 继承）；false 表示可直接供学生选用的具体专业规则。"
+        },
+        "notes": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "doc_title": { "type": "string" },
+            "doc_url": { "type": "string" },
+            "verified_at": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "contributors": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "pools": {
+      "type": "object",
+      "description": "课程或必修环节池定义，键名为 pool_key。",
+      "additionalProperties": { "$ref": "#/$defs/pool" }
+    },
+    "rules": {
+      "type": "array",
+      "description": "本模板新增或定义的学分/选课约束规则列表。",
+      "items": { "$ref": "#/$defs/rule" }
+    },
+    "rule_overrides": {
+      "type": "array",
+      "description": "对继承自父模板的规则按 id 进行局部修改或禁用（例如修改阈值、上限或重命名）。",
+      "items": { "$ref": "#/$defs/rule_override" }
+    },
+    "equivalents": {
+      "type": "array",
+      "description": "等价互斥课程组：同一组内多门课程不可重复计入学分。",
+      "items": {
+        "type": "array",
+        "items": { "type": "string", "minLength": 1 },
+        "minItems": 2,
+        "uniqueItems": true
+      }
+    },
+    "substitutions": {
+      "type": "array",
+      "description": "单向替代关系（如高阶课替代低阶课：数分 A1/H1 可替代数分 B1）。",
+      "items": {
+        "type": "object",
+        "required": ["higher", "satisfies"],
+        "additionalProperties": false,
+        "properties": {
+          "higher": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "minItems": 1
+          },
+          "satisfies": { "type": "string", "minLength": 1 },
+          "note": { "type": "string" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "course_item": {
+      "type": "object",
+      "required": ["name", "credits"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": ["string", "null"],
+          "description": "标准课程号；新开课尚未分配课程号时填 null 并按课名匹配。"
+        },
+        "name": { "type": "string", "minLength": 1 },
+        "credits": { "type": "number", "minimum": 0 },
+        "hours": { "type": "string" },
+        "aliases": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "note": { "type": "string" }
+      }
+    },
+    "milestone_item": {
+      "type": "object",
+      "required": ["code", "name", "credits"],
+      "additionalProperties": false,
+      "properties": {
+        "code": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "credits": { "type": "number", "minimum": 0 },
+        "min_events": { "type": "integer", "minimum": 1 },
+        "substitution": { "type": "string" },
+        "note": { "type": "string" }
+      }
+    },
+    "pool": {
+      "type": "object",
+      "required": ["label", "selector"],
+      "additionalProperties": false,
+      "properties": {
+        "label": { "type": "string", "minLength": 1 },
+        "note": { "type": "string" },
+        "selector": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["type", "courses"],
+              "additionalProperties": false,
+              "properties": {
+                "type": { "const": "course_list" },
+                "courses": {
+                  "type": "array",
+                  "items": { "$ref": "#/$defs/course_item" },
+                  "minItems": 1
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": ["type", "pattern"],
+              "additionalProperties": false,
+              "properties": {
+                "type": { "const": "code_regex" },
+                "pattern": { "type": "string", "minLength": 1 }
+              }
+            },
+            {
+              "type": "object",
+              "required": ["type"],
+              "additionalProperties": false,
+              "properties": {
+                "type": { "const": "dept_filter" },
+                "departments": {
+                  "type": "array",
+                  "items": { "type": "string", "minLength": 1 }
+                },
+                "course_categories": {
+                  "type": "array",
+                  "items": { "type": "string", "minLength": 1 }
+                },
+                "education": {
+                  "type": "string",
+                  "enum": ["undergrad", "grad", "both"]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": ["type", "tag"],
+              "additionalProperties": false,
+              "properties": {
+                "type": { "const": "manual_tag" },
+                "tag": { "type": "string", "minLength": 1 }
+              }
+            },
+            {
+              "type": "object",
+              "required": ["type", "items"],
+              "additionalProperties": false,
+              "properties": {
+                "type": { "const": "milestone_list" },
+                "items": {
+                  "type": "array",
+                  "items": { "$ref": "#/$defs/milestone_item" },
+                  "minItems": 1
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "rule": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["id", "type", "label"],
+          "additionalProperties": false,
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "type": { "const": "require_all" },
+            "label": { "type": "string", "minLength": 1 },
+            "pool": { "type": "string", "minLength": 1 },
+            "codes": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 },
+              "minItems": 1
+            },
+            "note": { "type": "string" }
+          },
+          "anyOf": [
+            { "required": ["pool"] },
+            { "required": ["codes"] }
+          ]
+        },
+        {
+          "type": "object",
+          "required": ["id", "type", "label", "pools", "metric"],
+          "additionalProperties": false,
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "type": { "const": "threshold" },
+            "label": { "type": "string", "minLength": 1 },
+            "pools": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 },
+              "minItems": 1
+            },
+            "metric": { "type": "string", "enum": ["credits", "courses"] },
+            "min": { "type": ["number", "null"], "minimum": 0 },
+            "max": { "type": ["number", "null"], "minimum": 0 },
+            "note": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["id", "type", "label", "source_pool", "target_pool", "metric"],
+          "additionalProperties": false,
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "type": { "const": "cap_transfer" },
+            "label": { "type": "string", "minLength": 1 },
+            "source_pool": { "type": "string", "minLength": 1 },
+            "target_pool": { "type": "string", "minLength": 1 },
+            "metric": { "type": "string", "enum": ["credits", "courses"] },
+            "max": { "type": ["number", "null"], "minimum": 0 },
+            "requires_approval": { "type": "boolean", "default": false },
+            "note": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["id", "type", "label", "k", "sub_rules"],
+          "additionalProperties": false,
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "type": { "const": "at_least_k_of" },
+            "label": { "type": "string", "minLength": 1 },
+            "k": { "type": "integer", "minimum": 1 },
+            "sub_rules": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/rule" },
+              "minItems": 1
+            },
+            "note": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["id", "type", "label"],
+          "additionalProperties": false,
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "type": { "const": "grade_policy" },
+            "label": { "type": "string", "minLength": 1 },
+            "weighted_avg_pools": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "min_weighted_avg": { "type": "number", "minimum": 0, "maximum": 100 },
+            "min_course_score": { "type": "number", "minimum": 0, "maximum": 100 },
+            "min_gpa": { "type": "number", "minimum": 0, "maximum": 4.3 },
+            "note": { "type": "string" }
+          }
+        }
+      ]
+    },
+    "rule_override": {
+      "type": "object",
+      "required": ["id"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "disabled": { "type": "boolean" },
+        "label": { "type": "string", "minLength": 1 },
+        "pools": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "minItems": 1
+        },
+        "metric": { "type": "string", "enum": ["credits", "courses"] },
+        "min": { "type": ["number", "null"], "minimum": 0 },
+        "max": { "type": ["number", "null"], "minimum": 0 },
+        "requires_approval": { "type": "boolean" },
+        "note": { "type": "string" }
+      }
+    }
+  }
+}
