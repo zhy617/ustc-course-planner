@@ -1,0 +1,93 @@
+{
+  "$schema": "../../../schema/rule-profile.schema.json",
+  "schema_version": "1.0",
+  "extends": [
+    "ustc/grad/0854/base-2025"
+  ],
+  "meta": {
+    "id": "ustc/grad/0854/085404-cs-2025",
+    "school": "USTC",
+    "degree_level": "master_prof",
+    "college": "计算机科学与技术学院",
+    "category_code": "0854",
+    "major_code": "085404",
+    "major_name": "计算机技术",
+    "title": "电子信息专硕 · 计算机技术（085404，2025版）",
+    "cohort_years": [2025, 2026],
+    "is_abstract": false,
+    "notes": [
+      "依据 2025 版培养方案表 1：带 * 号的 COMP6002P（组合数学）与 COMP6001P（算法设计与分析）为计算机技术领域硕士必修课。"
+    ],
+    "source": {
+      "doc_title": "中国科学技术大学电子信息专业硕士研究生培养方案（2025 版）表1",
+      "verified_at": "2026-12-13",
+      "contributors": ["SA26229069"]
+    }
+  },
+  "pools": {
+    "domain_foundation": {
+      "label": "计算机技术（085404）专业基础课",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "COMP6001P", "name": "算法设计与分析", "credits": 3.0, "hours": "60", "note": "带 * 硕士必修" },
+          { "code": "COMP6101P", "name": "高级计算机体系结构", "credits": 3.0, "hours": "60" },
+          { "code": "COMP6102P", "name": "并行算法", "credits": 3.0, "hours": "60" },
+          { "code": "COMP6103P", "name": "高级计算机网络", "credits": 3.0, "hours": "60" },
+          { "code": "COMP6104P", "name": "高级操作系统", "credits": 3.0, "hours": "60" },
+          { "code": "COMP6105P", "name": "高级软件工程", "credits": 3.0, "hours": "60" },
+          { "code": "COMP6106P", "name": "形式语言与计算复杂性", "credits": 2.0, "hours": "40/0" },
+          { "code": "COMP6107P", "name": "并行与分布式计算", "credits": 3.0, "hours": "60/0" },
+          { "code": "COMP6108P", "name": "高级数据库系统", "credits": 3.5, "hours": "80" },
+          { "code": "COMP6109P", "name": "高级人工智能", "credits": 3.0, "hours": "60" },
+          { "code": "COMP6110P", "name": "机器学习与知识发现", "credits": 3.5, "hours": "60/20" },
+          { "code": "COMP6111P", "name": "现代密码学理论与实践", "credits": 3.0, "hours": "60" },
+          { "code": "COMP6113P", "name": "量子计算导论", "credits": 3.0, "hours": "60/0" },
+          { "code": "DSCI6002P", "name": "深度学习", "credits": 4.0, "hours": "80" },
+          { "code": "DSCI6003P", "name": "强化学习", "credits": 4.0, "hours": "80" }
+        ]
+      }
+    },
+    "domain_elective": {
+      "label": "计算机技术（085404）专业选修课",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "COMP6201P", "name": "并行程序设计", "credits": 3.5, "hours": "60/20" },
+          { "code": "COMP6203P", "name": "复杂数字系统设计技术", "credits": 3.5, "hours": "60/20" },
+          { "code": "COMP6205P", "name": "嵌入式系统设计方法", "credits": 3.0, "hours": "60" },
+          { "code": "COMP6207P", "name": "图像处理", "credits": 3.0, "hours": "60" },
+          { "code": "COMP6208P", "name": "现代计算机控制理论与技术", "credits": 3.0, "hours": "60" },
+          { "code": "COMP6209P", "name": "排队论及其应用", "credits": 3.0, "hours": "60" },
+          { "code": "COMP6210P", "name": "自然语言理解", "credits": 3.5, "hours": "60/20" },
+          { "code": "COMP6211P", "name": "高级计算机图形学", "credits": 3.0, "hours": "60" },
+          { "code": "COMP6212P", "name": "计算机视觉", "credits": 3.0, "hours": "60" },
+          { "code": "COMP6213P", "name": "生物信息学", "credits": 3.0, "hours": "60" },
+          { "code": "COMP6214P", "name": "信号与信息处理", "credits": 3.0, "hours": "60" },
+          { "code": "COMP6215P", "name": "信息论与编码技术", "credits": 3.0, "hours": "60" },
+          { "code": "COMP6216P", "name": "网络安全", "credits": 3.0, "hours": "60" },
+          { "code": "COMP6217P", "name": "智能物联网", "credits": 3.0, "hours": "40/40" },
+          { "code": "COMP6218P", "name": "自然计算与应用", "credits": 3.0, "hours": "60" },
+          { "code": "DSCI6401P", "name": "数据可视化", "credits": 3.0, "hours": "60" },
+          { "code": "COMP6219P", "name": "大数据隐私", "credits": 3.0, "hours": "60/0" },
+          { "code": "COMP6220P", "name": "计算经济学", "credits": 3.0, "hours": "60/0" },
+          { "code": "COMP6221P", "name": "存储与文件系统", "credits": 3.0, "hours": "40/40" },
+          { "code": "COMP6222P", "name": "智能计算系统", "credits": 4.0, "hours": "60/40" },
+          { "code": "COMP6223P", "name": "社会计算", "credits": 2.5, "hours": "40/20" },
+          { "code": "COMP6224P", "name": "优化理论", "credits": 3.0, "hours": "60/0" },
+          { "code": "COMP6225P", "name": "机器人技术入门", "credits": 3.0, "hours": "60/0" },
+          { "code": "COMP6226P", "name": "边缘与云计算", "credits": 3.0, "hours": "60/0" },
+          { "code": "COMP6228P", "name": "计算机辅助设计", "credits": 3.0, "hours": "60/0" }
+        ]
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "cs-star-required",
+      "type": "require_all",
+      "label": "计算机技术领域带 * 专业基础必修课（组合数学、算法设计与分析）",
+      "codes": ["COMP6002P", "COMP6001P"]
+    }
+  ]
+}
