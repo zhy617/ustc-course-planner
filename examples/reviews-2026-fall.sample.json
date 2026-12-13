@@ -1,0 +1,61 @@
+{
+  "$schema": "../schemas/review-snapshot.schema.json",
+  "schema_version": "1.0",
+  "source": {
+    "source_id": "icourse-2026-fall-sample",
+    "title": "USTC 评课社区快照（建模样例）",
+    "url": "https://icourse.club/",
+    "fetched_at": "2026-12-13T11:00:00+08:00",
+    "notes": "用于验证 Model 2B ReviewSnapshot 契约与后续爬虫入库对接"
+  },
+  "reviews": [
+    {
+      "course_code": "DSCI6002P",
+      "course_name": "深度学习",
+      "instructor_name": "张老师",
+      "icourse_page_id": null,
+      "icourse_url": "https://icourse.club/",
+      "icourse_score": 8.9,
+      "review_count": 76,
+      "workload_tag": "作业适中",
+      "grading_tag": "给分较好",
+      "summary_text": "课程覆盖 CNN、Transformer 与生成模型基础，代码作业与前沿论文阅读结合紧密。",
+      "student_comments": [
+        {
+          "review_post_id": "sample-rev-1",
+          "semester": "2025秋",
+          "rating": 9,
+          "pros": "课件更新很及时，大作业可以结合自己课题组方向做。",
+          "criticism": "后半学期实验算力需求偏大，没有 GPU 卡需要早点排队。",
+          "content": "整体很推荐，课件更新很及时，大作业可结合课题方向；唯一槽点是后半学期实验吃显存。",
+          "likes": 18,
+          "posted_at": "2026-01-12"
+        }
+      ]
+    },
+    {
+      "course_code": "COMP6108P",
+      "course_name": "高级数据库系统",
+      "instructor_name": "金老师",
+      "icourse_page_id": null,
+      "icourse_url": "https://icourse.club/",
+      "icourse_score": 8.7,
+      "review_count": 64,
+      "workload_tag": "项目偏重",
+      "grading_tag": "优秀率合理",
+      "summary_text": "重点考察关系数据库建模、PostgreSQL 事务隔离与查询优化，含小组数据库系统大项目。",
+      "student_comments": [
+        {
+          "review_post_id": "sample-rev-2",
+          "semester": "2025秋",
+          "rating": 9,
+          "pros": "课程项目真刀真枪做 PostgreSQL 建模与调优，收获大。",
+          "criticism": "期末项目和期末考试时间比较紧，建议提早分工。",
+          "content": "实战收获非常大，但期末项目与考试集中，需要提前规划分工与进度。",
+          "likes": 14,
+          "posted_at": "2026-01-18"
+        }
+      ]
+    }
+  ]
+}

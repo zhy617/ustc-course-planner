@@ -1,0 +1,130 @@
+{
+  "$schema": "../schemas/catalog-snapshot.schema.json",
+  "schema_version": "1.0",
+  "semester": {
+    "ustc_semester_id": 461,
+    "code": "2026-Fall",
+    "name": "2026年秋季学期",
+    "start_date": "2026-08-30",
+    "end_date": "2027-01-15"
+  },
+  "source": {
+    "source_id": "ustc-catalog-2026-fall-sample",
+    "title": "中国科大教务处 2026 年秋季学期开课快照（建模样例）",
+    "url": "https://catalog.ustc.edu.cn/api/teach/lesson/list-for-teach/461",
+    "fetched_at": "2026-12-11T20:21:00+08:00",
+    "notes": "含真实 022063.01 调休补课周次格式示例及 085410 研究生核心课程样例"
+  },
+  "sections": [
+    {
+      "ustc_lesson_id": 177346,
+      "section_id": "022063.01",
+      "course_code": "022063",
+      "course_name": "热力学与统计物理B",
+      "course_name_en": "Thermodynamics and Statistical Physics B",
+      "section_no": "01",
+      "credits": 3.0,
+      "total_hours": 60,
+      "instructors": ["何志成"],
+      "department": "物理学院",
+      "campus": "东区",
+      "education_level": "undergrad",
+      "course_category": "学科基础课",
+      "course_type": "必修",
+      "exam_mode": "闭卷考试",
+      "teach_lang": "中文",
+      "capacity": 40,
+      "enrolled_count": 25,
+      "target_admin_classes": ["物理学院2024级"],
+      "raw_schedule_text": "1~5,7~15周 2304 :2(3,4) 何志成\n1~4,6~15周 2304 :4(6,7) 何志成\n6周 2304 :6(3,4) 何志成",
+      "meetings": [
+        {
+          "weekday": 2,
+          "start_period": 3,
+          "end_period": 4,
+          "weeks": [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+          "room": "2304",
+          "instructor": "何志成"
+        },
+        {
+          "weekday": 4,
+          "start_period": 6,
+          "end_period": 7,
+          "weeks": [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+          "room": "2304",
+          "instructor": "何志成"
+        },
+        {
+          "weekday": 6,
+          "start_period": 3,
+          "end_period": 4,
+          "weeks": [6],
+          "room": "2304",
+          "instructor": "何志成"
+        }
+      ]
+    },
+    {
+      "ustc_lesson_id": null,
+      "section_id": "DSCI6002P.01",
+      "course_code": "DSCI6002P",
+      "course_name": "深度学习",
+      "course_name_en": "Deep Learning",
+      "section_no": "01",
+      "credits": 4.0,
+      "total_hours": 80,
+      "instructors": ["张老师"],
+      "department": "人工智能与数据科学学院",
+      "campus": "高新区",
+      "education_level": "grad",
+      "course_category": "专业基础课",
+      "course_type": "专业基础",
+      "exam_mode": "大作业+考试",
+      "teach_lang": "中文",
+      "capacity": 120,
+      "enrolled_count": 108,
+      "target_admin_classes": ["085410人工智能", "085411大数据"],
+      "meetings": [
+        {
+          "weekday": 2,
+          "start_period": 3,
+          "end_period": 5,
+          "weeks": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+          "room": "GT-B102",
+          "instructor": "张老师"
+        }
+      ]
+    },
+    {
+      "ustc_lesson_id": null,
+      "section_id": "COMP6108P.01",
+      "course_code": "COMP6108P",
+      "course_name": "高级数据库系统",
+      "course_name_en": "Advanced Database Systems",
+      "section_no": "01",
+      "credits": 3.5,
+      "total_hours": 80,
+      "instructors": ["金老师"],
+      "department": "计算机科学与技术学院",
+      "campus": "高新区",
+      "education_level": "grad",
+      "course_category": "专业基础课",
+      "course_type": "专业基础",
+      "exam_mode": "项目+闭卷",
+      "teach_lang": "中文",
+      "capacity": 100,
+      "enrolled_count": 92,
+      "target_admin_classes": ["085404计算机技术", "0812计算机科学与技术"],
+      "meetings": [
+        {
+          "weekday": 4,
+          "start_period": 1,
+          "end_period": 3,
+          "weeks": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+          "room": "GT-C204",
+          "instructor": "金老师"
+        }
+      ]
+    }
+  ]
+}
