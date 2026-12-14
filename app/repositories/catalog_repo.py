@@ -10,7 +10,7 @@ import psycopg
 def list_courses_for_semester(conn: psycopg.Connection, semester: str) -> list[dict[str, Any]]:
     """查询指定学期有开课班次的全部课程。"""
     sql = """
-        SELECT DISTINCT
+        SELECT
             c.course_code,
             c.course_name,
             c.course_name_en,
@@ -19,8 +19,10 @@ def list_courses_for_semester(conn: psycopg.Connection, semester: str) -> list[d
             c.education_level,
             c.course_category
         FROM courses c
-        JOIN sections s ON s.course_code = c.course_code
-        WHERE s.semester = %s
+        WHERE EXISTS (
+            SELECT 1 FROM sections s
+            WHERE s.semester = %s AND s.course_code = c.course_code
+        )
         ORDER BY c.course_code;
     """
     with conn.cursor() as cur:
