@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+from time import monotonic, sleep
 from copy import deepcopy
 import json
 
@@ -14,7 +16,7 @@ from app.repositories import plan_repo
 from app.services.candidate_service import list_candidates, summarize_candidate_groups
 from app.services.demo_seed import seed_demo_plan
 from app.services.importers import export_student_profile, import_student_profile
-from app.services.plan_service import update_member_locks
+from app.services.plan_service import toggle_member_lock, update_member_locks
 from app.services.student_profile_validator import validate_student_profile
 
 
@@ -196,3 +198,52 @@ def test_audits_and_rules_endpoints(client):
     audits = audits_resp.get_json()["audits"]
     assert audits["A"]["rule_template_id"] == "ustc/grad/0854/085410-ai-saids-2025"
     assert audits["B"]["rule_template_id"] == "ustc/grad/0854/085404-cs-2025"
+
+
+@pytest.mark.parametrize("invalid_replacement", [False, True], ids=["commit", "fk-rollback"])
+def test_concurrent_plan_locks(pg_conn, invalid_replacement):
+    """第二个写者须在计划行等待；外键失败须保留前一写者已提交的班次。"""
+    plan, member = "demo-plan", "B"
+    update_member_locks(pg_conn, plan, member, ["SEM101-W8"])
+
+    def locked_sections():
+        return sorted(row["section_id"] for row in plan_repo.list_member_locked_sections(
+            pg_conn, plan, member_id=member
+        ))
+
+    with connect_db() as first, connect_db() as second, ThreadPoolExecutor(max_workers=1) as pool:
+        second.execute("SET statement_timeout = '15s'")
+        with first.transaction():
+            update_member_locks(first, plan, member, ["SEM101-W9"])
+            committed_at = plan_repo.get_plan(first, plan)["updated_at"]
+            if invalid_replacement:
+                pending = pool.submit(update_member_locks, second, plan, member,
+                                      ["MATH301-01", "NON_EXISTENT_999"])
+            else:
+                pending = pool.submit(toggle_member_lock, second, plan, member, "X01", "add")
+
+            # 观察连接以 autocommit 轮询，让每次检查都能看到最新的阻塞关系。
+            deadline = monotonic() + 8
+            while True:
+                blockers = pg_conn.execute("SELECT pg_blocking_pids(%s) AS pids",
+                                           (second.info.backend_pid,)).fetchone()["pids"]
+                if first.info.backend_pid in blockers:
+                    break
+                if pending.done():
+                    pending.result()
+                    pytest.fail("第二个写者未等待第一个写者提交")
+                if monotonic() >= deadline:
+                    pytest.fail("未观察到两个写连接之间的锁等待")
+                sleep(0.02)
+            assert locked_sections() == ["SEM101-W8"]
+
+        if invalid_replacement:
+            with pytest.raises(psycopg.errors.ForeignKeyViolation):
+                pending.result(timeout=15)
+            assert locked_sections() == ["SEM101-W9"]
+            assert plan_repo.get_plan(pg_conn, plan)["updated_at"] == committed_at
+            candidates = list_candidates(pg_conn, plan, course_code="X")
+            assert next(c for c in candidates if c["section_id"] == "X02")["status"] == "available"
+        else:
+            assert sorted(pending.result(timeout=15)["locked_section_ids"]) == ["SEM101-W9", "X01"]
+            assert locked_sections() == ["SEM101-W9", "X01"]
