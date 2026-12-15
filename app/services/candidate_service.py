@@ -103,12 +103,15 @@ def compute_plan_member_audits(
     conn: psycopg.Connection,
     plan_id: str,
     members: list[dict[str, Any]] | None = None,
+    *,
+    completed_courses: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, dict[str, Any] | None], dict[str, dict[str, Any] | None]]:
     """批量加载计划各成员的规则模板包，并实时计算每个成员的学分审计结果。"""
     plan_members = members if members is not None else plan_repo.list_plan_members(conn, plan_id)
-    all_completed = plan_repo.list_member_completed_courses(conn, plan_id)
+    if completed_courses is None:
+        completed_courses = plan_repo.list_member_completed_courses(conn, plan_id)
     completed_by_member: dict[str, list[dict[str, Any]]] = {m["member_id"]: [] for m in plan_members}
-    for row in all_completed:
+    for row in completed_courses:
         completed_by_member.setdefault(row["member_id"], []).append(row)
 
     template_cache: dict[str, dict[str, Any] | None] = {}
@@ -179,16 +182,6 @@ def list_candidates(
     if bundles_by_member is None or audits_by_member is None:
         bundles_by_member, audits_by_member = compute_plan_member_audits(conn, plan_id, plan_members)
 
-    template_ids = list({m["rule_template_id"] for m in plan_members if m.get("rule_template_id")})
-    course_codes = list({s["course_code"] for s in sections})
-
-    elig_rows = catalog_repo.list_eligibility_rules(conn, template_ids, course_codes)
-    elig_index: dict[tuple[str, str, str | None], dict[str, Any]] = {
-        (r["template_id"], r["course_code"], r["section_id"]): r for r in elig_rows
-    }
-
-    reviews_map = catalog_repo.list_course_reviews(conn, course_codes)
-
     all_locks = plan_repo.list_member_locked_sections(conn, plan_id)
     locks_by_member: dict[str, list[dict[str, Any]]] = {m["member_id"]: [] for m in plan_members}
     for lk in all_locks:
@@ -198,6 +191,36 @@ def list_candidates(
     busy_by_member: dict[str, list[dict[str, Any]]] = {m["member_id"]: [] for m in plan_members}
     for b in all_busy:
         busy_by_member.setdefault(b["member_id"], []).append(b)
+
+    return build_candidates(
+        conn, sections, plan_members, locks_by_member=locks_by_member, busy_by_member=busy_by_member,
+        bundles_by_member=bundles_by_member, audits_by_member=audits_by_member,
+    )
+
+
+def build_candidates(
+    conn: psycopg.Connection,
+    sections: list[dict[str, Any]],
+    plan_members: list[dict[str, Any]],
+    *,
+    locks_by_member: dict[str, list[dict[str, Any]]],
+    busy_by_member: dict[str, list[dict[str, Any]]],
+    bundles_by_member: dict[str, dict[str, Any] | None],
+    audits_by_member: dict[str, dict[str, Any] | None],
+) -> list[dict[str, Any]]:
+    """用本次请求已加载的班次与成员课表计算候选，仅补查资格和评课。"""
+    if not sections:
+        return []
+
+    template_ids = list({m["rule_template_id"] for m in plan_members if m.get("rule_template_id")})
+    course_codes = list({s["course_code"] for s in sections})
+
+    elig_rows = catalog_repo.list_eligibility_rules(conn, template_ids, course_codes)
+    elig_index: dict[tuple[str, str, str | None], dict[str, Any]] = {
+        (r["template_id"], r["course_code"], r["section_id"]): r for r in elig_rows
+    }
+
+    reviews_map = catalog_repo.list_course_reviews(conn, course_codes)
 
     candidates: list[dict[str, Any]] = []
     for sec in sections:
