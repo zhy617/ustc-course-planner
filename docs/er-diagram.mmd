@@ -1,0 +1,105 @@
+---
+config:
+  theme: neutral
+  er:
+    layoutDirection: LR
+---
+erDiagram
+    schema_migrations {
+        varchar filename PK
+    }
+    source_records {
+        varchar source_id PK
+    }
+    rule_templates {
+        varchar template_id PK
+        varchar source_id FK
+    }
+    rule_pools {
+        bigserial pool_id PK
+        varchar template_id FK
+        varchar pool_key
+    }
+    rule_constraints {
+        bigserial constraint_id PK
+        varchar template_id FK
+        varchar rule_key
+    }
+    courses {
+        varchar course_code PK
+    }
+    sections {
+        varchar section_id PK
+        varchar semester
+        varchar course_code FK
+        varchar source_id FK
+    }
+    section_meetings {
+        bigserial meeting_id PK
+        varchar section_id FK
+        int4range week_range
+        smallint_array weeks
+    }
+    course_reviews {
+        bigserial review_id PK
+        varchar course_code FK
+        varchar source_id FK
+    }
+    eligibility_rules {
+        bigserial rule_id PK
+        varchar template_id FK
+        varchar course_code FK
+        varchar section_id FK
+        varchar source_id FK
+    }
+    shared_plans {
+        varchar plan_id PK
+        varchar semester
+        varchar target_course_code FK
+    }
+    plan_members {
+        varchar plan_id PK,FK
+        varchar member_id PK
+        varchar rule_template_id FK
+    }
+    member_completed_courses {
+        bigserial record_id PK
+        varchar plan_id FK
+        varchar member_id FK
+        varchar course_code
+        varchar semester
+    }
+    member_locked_sections {
+        bigserial lock_id PK
+        varchar plan_id FK
+        varchar member_id FK
+        varchar section_id FK
+        varchar semester FK "002 derived"
+    }
+    member_busy_slots {
+        bigserial slot_id PK
+        varchar plan_id FK
+        varchar member_id FK
+        int4range week_range
+        smallint_array weeks
+    }
+    source_records |o--o{ rule_templates : "source_id"
+    rule_templates ||--o{ rule_pools : "template_id"
+    rule_templates ||--o{ rule_constraints : "template_id"
+    courses ||--o{ sections : "course_code"
+    source_records |o--o{ sections : "source_id"
+    sections ||--o{ section_meetings : "section_id"
+    courses ||--o{ course_reviews : "course_code"
+    source_records |o--o{ course_reviews : "source_id"
+    rule_templates ||--o{ eligibility_rules : "template_id"
+    courses ||--o{ eligibility_rules : "course_code"
+    sections |o--o{ eligibility_rules : "section_id"
+    source_records |o--o{ eligibility_rules : "source_id"
+    courses |o--o{ shared_plans : "target_course_code"
+    shared_plans ||--o{ plan_members : "plan_id"
+    rule_templates |o--o{ plan_members : "rule_template_id"
+    plan_members ||--o{ member_completed_courses : "plan_id member_id"
+    sections ||--o{ member_locked_sections : "section_id"
+    plan_members ||--o{ member_locked_sections : "plan_id member_id"
+    plan_members ||--o{ member_busy_slots : "plan_id member_id"
+    shared_plans ||--o{ member_locked_sections : "002 plan_id semester"
