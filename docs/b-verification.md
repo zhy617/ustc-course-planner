@@ -1,0 +1,47 @@
+# B 上传前验证记录
+
+日期：2026-12-14（Asia/Shanghai）。基线：`37285211d00d236cebd21b74fb168c0281e2e406`。
+
+环境：Windows，Python **3.12.10**，PostgreSQL **17.7**；使用仓库 requirements.txt：Flask 3.1.0、psycopg 3.2.3、python-dotenv 1.0.1、pytest 8.3.4。使用仅监听本机的专用临时数据库，无生产数据参与。
+
+## 结果
+
+`python -m pytest tests -q`：**44 passed in 13.05s，0 failed，0 skipped**。
+原有 38 项覆盖规则、候选查询、接口、个人档案、事务回滚和 HTML 页面；新增 B 的 6 项测试覆盖以下情况：
+
+| 检查 | 结果 |
+|---|---|
+| 真实 run_migrations 入口依次执行 001、002，再次调用不重复执行 | 通过 |
+| SQL 29 类非法写入、合法边界、第 8/9 周、半途回滚和级联删除 | 通过 |
+| 故障 003 使 001/002 整批回滚，包括账本和函数 | 通过 |
+| 旧数据非法周次、跨学期锁课、错误资格课程各自阻止升级 | 通过 |
+| 失败升级保留原记录，新增列回滚，修正后能重试 | 通过 |
+| 独立验证器在空库与升级后各执行 29 类错误断言，共 58 次 | 通过 |
+| 旧锁课学期回填；两个连接的父班次修改受 FK 锁阻挡 | 通过 |
+
+上表按覆盖点列出，不代表 pytest 用例数量。SQL 反例已纳入 pytest。原始日志见 [b-evidence/](b-evidence/)。
+
+## 复现
+
+在 Python 3.12 的仓库根目录执行：
+
+```powershell
+python -m pip install -r requirements.txt
+$env:DATABASE_URL='postgresql://测试用户:密码@localhost:5432/专用测试库'
+python scripts/verify_b_constraints.py
+python -m pytest tests -q
+```
+
+**仓库原有集成测试会重建测试库 public schema，必须使用专用测试库。** B 新测试和独立验证器只创建与清理自己的随机 schema。数据库不可用时 pytest 会跳过数据库测试，独立验证器直接失败；本次无跳过。
+
+## 审查发现与修复
+
+原本地交付基于 3ab2bf5，002 自带 BEGIN/COMMIT。最新 A 代码已经由 run_migrations 管理事务。上传前移除 002 的事务控制语句，新增故障 003 反例，验证不会提前提交调用方事务。A 的应用实现和 001 未修改。
+
+本机默认 Python 3.11 无法解析最新应用中的 3.12 f-string 语法；改用项目规定的 Python 3.12.10 后完成全部 44 项测试，没有改写应用语法来规避环境要求。
+
+ER 图覆盖 15 张表，依据 001 与 002；PNG/SVG 已导出并目视检查。db-design.md 说明 JSONB/数组的范式折中，未将课程池 JSON 选择器误称为强外键关系。
+
+## 未验证项
+
+实际双浏览器窗口操作、真实教务数据升级、其他 PostgreSQL 版本、队友独立复现、C 尚未提交的性能索引。接口测试中新 Flask 实例的验证不等同于实际浏览器演示。个人报告姓名/学号与最终叙述由本人核对。
