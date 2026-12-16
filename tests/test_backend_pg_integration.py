@@ -247,3 +247,66 @@ def test_concurrent_plan_locks(pg_conn, invalid_replacement):
         else:
             assert sorted(pending.result(timeout=15)["locked_section_ids"]) == ["SEM101-W9", "X01"]
             assert locked_sections() == ["SEM101-W9", "X01"]
+
+
+def test_catalog_queries_match_benchmark_and_keep_sections_distinct(pg_conn):
+    from app.repositories import catalog_repo
+    from scripts.benchmark_queries import PREPARE_SQL
+
+    assert run_migrations(pg_conn) == []
+    assert pg_conn.execute(
+        "SELECT to_regclass('idx_section_meetings_section_id') AS idx"
+    ).fetchone()["idx"]
+    pg_conn.execute(PREPARE_SQL)
+    before = pg_conn.execute("EXECUTE courses_before('2026-Fall')").fetchall()
+    after = pg_conn.execute("EXECUTE courses_after('2026-Fall')").fetchall()
+    assert before == after == catalog_repo.list_courses_for_semester(pg_conn, "2026-Fall")
+    assert [c["course_code"] for c in after].count("X") == 1
+    assert catalog_repo.list_courses_for_semester(pg_conn, "no-such-semester") == []
+
+    ids = ["X02", "X01", "no-such-section"]
+    by_id = catalog_repo.fetch_meetings_by_section_ids(pg_conn, ids)
+    ordered = pg_conn.execute("EXECUTE meetings(ARRAY['X02','X01','no-such-section'])").fetchall()
+    assert by_id["no-such-section"] == []
+    assert [r["section_id"] for r in ordered] == ["X01", "X02"]
+    assert [dict(r, location=r["room"]) for r in ordered] == by_id["X01"] + by_id["X02"]
+
+
+def test_workbench_reads_each_input_once(pg_conn, monkeypatch):
+    from unittest.mock import Mock
+
+    from app.repositories import catalog_repo
+    from app.services.plan_service import get_plan_page_data
+
+    expected = list_candidates(pg_conn, "demo-plan", search_query="数据科学导论")
+    reads = [
+        (catalog_repo, "list_sections_with_meetings"),
+        (plan_repo, "get_plan"),
+        (plan_repo, "list_member_locked_sections"),
+        (plan_repo, "list_member_busy_slots"),
+        (plan_repo, "list_member_completed_courses"),
+    ]
+    for repo, name in reads:
+        monkeypatch.setattr(repo, name, Mock(wraps=getattr(repo, name)))
+    page = get_plan_page_data(pg_conn, "demo-plan", search_query="数据科学导论")
+    assert page["candidates"] == expected
+    assert [c["status"] for c in expected] == ["blocked", "available"]
+    for repo, name in reads:
+        getattr(repo, name).assert_called_once()
+
+
+def test_workbench_limit_preserves_all_sections_of_one_course(pg_conn):
+    from app.services.plan_service import get_plan_page_data
+
+    pg_conn.execute("""
+        INSERT INTO sections (section_id, semester, course_code, section_no)
+        SELECT 'X' || i, '2026-Fall', 'X', i::text FROM generate_series(10, 20) i
+    """)
+    all_courses = get_plan_page_data(pg_conn, "demo-plan", selected_course="ALL", limit=10)
+    assert all_courses["has_more"] and len(all_courses["candidates"]) == 10
+    single = get_plan_page_data(pg_conn, "demo-plan", selected_course="X", limit=10)
+    assert not single["has_more"]
+    assert len(single["candidates"]) == 13
+    assert single["candidates"] == list_candidates(pg_conn, "demo-plan", course_code="X")
+    empty = get_plan_page_data(pg_conn, "demo-plan", search_query="no-such-course")
+    assert empty["candidates"] == [] and not empty["has_more"]

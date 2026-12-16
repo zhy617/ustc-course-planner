@@ -9,8 +9,8 @@ import psycopg
 from app.db import transaction
 from app.repositories import catalog_repo, plan_repo
 from app.services.candidate_service import (
+    build_candidates,
     compute_plan_member_audits,
-    list_candidates,
     summarize_candidate_groups,
 )
 from app.services.conflict_service import format_meetings_summary
@@ -482,15 +482,17 @@ def get_plan_page_data(
         search_query=clean_query or None,
         department=clean_dept,
         education_level=clean_level,
-        limit=cand_limit or safe_limit,
+        limit=cand_limit,
     )
-    for sec in filtered_sections:
+    # 单课程查询保留全部候选，锁课编辑器仍沿用原展示上限。
+    editor_sections = filtered_sections if cand_limit is not None else filtered_sections[:safe_limit]
+    for sec in editor_sections:
         sec["meetings_display"] = format_meetings_summary(sec["meetings"])
 
     locks = plan_repo.list_member_locked_sections(conn, plan_id)
     locks_by_member: dict[str, list[dict[str, Any]]] = {m["member_id"]: [] for m in members}
     locked_ids_by_member: dict[str, set[str]] = {m["member_id"]: set() for m in members}
-    lock_editor_sections_map: dict[str, dict[str, Any]] = {s["section_id"]: s for s in filtered_sections}
+    lock_editor_sections_map: dict[str, dict[str, Any]] = {s["section_id"]: s for s in editor_sections}
     for lk in locks:
         lk["meetings_display"] = format_meetings_summary(lk["meetings"])
         locks_by_member.setdefault(lk["member_id"], []).append(lk)
@@ -504,9 +506,10 @@ def get_plan_page_data(
     for b in busy_slots:
         busy_by_member.setdefault(b["member_id"], []).append(b)
 
-    bundles_by_member, audits_by_member = compute_plan_member_audits(conn, plan_id, members)
-
     all_completed = plan_repo.list_member_completed_courses(conn, plan_id)
+    bundles_by_member, audits_by_member = compute_plan_member_audits(
+        conn, plan_id, members, completed_courses=all_completed
+    )
     completed_codes_by_member: dict[str, set[str]] = {m["member_id"]: set() for m in members}
     completed_credits_by_member: dict[str, float] = {m["member_id"]: 0.0 for m in members}
     for row in all_completed:
@@ -531,15 +534,12 @@ def get_plan_page_data(
     from app.repositories import rule_repo as _rule_repo
     available_templates = _rule_repo.list_rule_templates(conn, include_abstract=False)
 
-    raw_candidates = list_candidates(
+    raw_candidates = build_candidates(
         conn,
-        plan_id=plan_id,
-        course_code=effective_course,
-        search_query=clean_query or None,
-        department=clean_dept,
-        education_level=clean_level,
-        limit=cand_limit,
-        members=members,
+        filtered_sections,
+        members,
+        locks_by_member=locks_by_member,
+        busy_by_member=busy_by_member,
         bundles_by_member=bundles_by_member,
         audits_by_member=audits_by_member,
     )

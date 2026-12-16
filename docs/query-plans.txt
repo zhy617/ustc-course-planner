@@ -1,0 +1,74 @@
+source https://catalog.ustc.edu.cn/api/teach/lesson/list-for-teach/461
+fetched_at 2026-12-14T02:43:21+00:00
+sections_sha256 489283e82b78191bac1202453af87804fc3be7d5e1c7641a08d80c99dc3b9bed
+postgres 16.16
+imported {'courses': 1397, 'sections': 2882, 'meetings': 5786}
+runs 11
+index_bytes {'before': 0, 'wide': 278528, 'after': 139264}
+
+courses_before median_ms=4.576 samples_ms=[4.541, 4.662, 4.514, 4.51, 4.687, 4.661, 4.535, 5.302, 4.576, 4.516, 4.96]
+  Sort  rows=1397 hit=159 read=0
+    Aggregate  rows=1397 hit=159 read=0
+      Hash Join  rows=2882 hit=159 read=0
+        Seq Scan sections rows=2882 hit=132 read=0
+        Hash  rows=1397 hit=27 read=0
+          Seq Scan courses rows=1397 hit=27 read=0
+
+courses_after median_ms=2.763 samples_ms=[2.605, 2.654, 2.831, 2.82, 2.818, 2.763, 2.875, 2.746, 2.674, 2.83, 2.763]
+  Sort  rows=1397 hit=159 read=0
+    Hash Join  rows=1397 hit=159 read=0
+      Seq Scan courses rows=1397 hit=27 read=0
+      Hash  rows=1397 hit=132 read=0
+        Aggregate  rows=1397 hit=132 read=0
+          Seq Scan sections rows=2882 hit=132 read=0
+
+meetings_1_before median_ms=0.543 samples_ms=[0.575, 0.608, 0.568, 0.543, 0.561, 0.542, 0.542, 0.538, 0.543, 0.558, 0.541]
+  Sort  rows=4 hit=93 read=0
+    Seq Scan section_meetings rows=4 hit=93 read=0
+
+meetings_31_before median_ms=0.640 samples_ms=[1.332, 0.679, 1.214, 0.698, 0.661, 0.624, 0.625, 0.626, 0.64, 0.627, 0.63]
+  Sort  rows=98 hit=93 read=0
+    Seq Scan section_meetings rows=98 hit=93 read=0
+
+meetings_201_before median_ms=1.093 samples_ms=[1.02, 1.048, 1.14, 1.098, 1.064, 1.093, 1.06, 1.012, 1.249, 1.242, 1.096]
+  Sort  rows=594 hit=93 read=0
+    Seq Scan section_meetings rows=594 hit=93 read=0
+
+meetings_2882_before median_ms=5.416 samples_ms=[5.41, 5.498, 5.252, 5.416, 5.476, 5.476, 5.509, 5.296, 5.46, 5.355, 5.306]
+  Sort  rows=5786 hit=93 read=0
+    Seq Scan section_meetings rows=5786 hit=93 read=0
+
+meetings_1_wide median_ms=0.027 samples_ms=[0.028, 0.027, 0.027, 0.027, 0.027, 0.027, 0.037, 0.034, 0.032, 0.029, 0.027]
+  Sort  rows=4 hit=3 read=0
+    Bitmap Heap Scan section_meetings rows=4 hit=3 read=0
+      Bitmap Index Scan bench_wide rows=4 hit=2 read=0
+
+meetings_31_wide median_ms=0.634 samples_ms=[0.623, 0.636, 0.631, 0.642, 0.628, 0.623, 0.634, 0.615, 0.635, 0.638, 0.721]
+  Sort  rows=98 hit=93 read=0
+    Seq Scan section_meetings rows=98 hit=93 read=0
+
+meetings_201_wide median_ms=1.048 samples_ms=[1.024, 1.384, 1.043, 1.028, 1.048, 1.015, 1.02, 1.066, 1.073, 1.053, 1.061]
+  Sort  rows=594 hit=93 read=0
+    Seq Scan section_meetings rows=594 hit=93 read=0
+
+meetings_2882_wide median_ms=5.350 samples_ms=[5.412, 5.527, 5.35, 5.497, 5.454, 5.327, 5.335, 5.413, 5.294, 5.313, 5.333]
+  Sort  rows=5786 hit=93 read=0
+    Seq Scan section_meetings rows=5786 hit=93 read=0
+
+meetings_1_after median_ms=0.030 samples_ms=[0.043, 0.052, 0.042, 0.033, 0.032, 0.03, 0.028, 0.027, 0.027, 0.027, 0.027]
+  Sort  rows=4 hit=3 read=0
+    Bitmap Heap Scan section_meetings rows=4 hit=3 read=0
+      Bitmap Index Scan idx_section_meetings_section_id rows=4 hit=2 read=0
+
+meetings_31_after median_ms=0.130 samples_ms=[0.13, 0.13, 0.121, 0.13, 0.13, 0.121, 0.121, 0.13, 0.122, 0.13, 0.13]
+  Sort  rows=98 hit=67 read=0
+    Bitmap Heap Scan section_meetings rows=98 hit=67 read=0
+      Bitmap Index Scan idx_section_meetings_section_id rows=98 hit=62 read=0
+
+meetings_201_after median_ms=1.050 samples_ms=[1.034, 1.031, 1.065, 1.05, 1.044, 1.062, 1.03, 1.029, 1.053, 1.083, 1.067]
+  Sort  rows=594 hit=93 read=0
+    Seq Scan section_meetings rows=594 hit=93 read=0
+
+meetings_2882_after median_ms=5.318 samples_ms=[5.447, 5.627, 5.276, 5.285, 5.325, 5.335, 5.281, 5.318, 5.33, 5.317, 5.276]
+  Sort  rows=5786 hit=93 read=0
+    Seq Scan section_meetings rows=5786 hit=93 read=0
