@@ -1,5 +1,7 @@
 # B 上传前验证记录
 
+> 本页保留 12/14 历史结果；最新合并基线的 12/17 复测见文末。历史段落中的“未提交”不代表当前状态。
+
 日期：2026-12-14（Asia/Shanghai）。基线：`37285211d00d236cebd21b74fb168c0281e2e406`。
 
 环境：Windows，Python **3.12.10**，PostgreSQL **17.7**；使用仓库 requirements.txt：Flask 3.1.0、psycopg 3.2.3、python-dotenv 1.0.1、pytest 8.3.4。使用仅监听本机的专用临时数据库，无生产数据参与。
@@ -45,3 +47,27 @@ ER 图覆盖 15 张表，依据 001 与 002；PNG/SVG 已导出并目视检查�
 ## 未验证项
 
 实际双浏览器窗口操作、真实教务数据升级、其他 PostgreSQL 版本、队友独立复现、C 尚未提交的性能索引。接口测试中新 Flask 实例的验证不等同于实际浏览器演示。个人报告姓名/学号与最终叙述由本人核对。
+
+## 2026-12-17：合并 C 变更后的复测
+
+实测代码：`5d87a97ada96e673dce376d487ff549e45b7b49b`，包含 B #10/#11 及 C #12/#13。本轮分支仅修改文档和证据，没有改变被测应用、SQL 或测试代码。
+
+环境：Windows、Python 3.12.10、PostgreSQL 17.7、requirements.txt 固定版本。专用临时 PostgreSQL 只监听 127.0.0.1:55439，无业务数据。DEEPSEEK_API_KEY 设置为单个空格，使用本地解析路径，不验证外部 AI 服务可用性。
+
+工作区实际执行：
+
+```powershell
+$env:DATABASE_URL='postgresql://postgres@127.0.0.1:55439/postgres'
+$env:DEEPSEEK_API_KEY=' '
+& work/py312/python.exe -m pytest work/publish-repo/tests -q -p no:cacheprovider
+& work/py312/python.exe work/publish-repo/scripts/verify_b_constraints.py
+```
+
+| 验证 | 实际结果 | 原始输出 |
+|---|---|---|
+| 全量 pytest | **49 passed in 15.19s，0 failed，0 skipped** | [pytest-followup.txt](b-evidence/pytest-followup.txt) |
+| B 独立验证器 | **ALL B CONSTRAINT CHECKS PASSED**；两轮各 29 类错误、合法边界、旧库拒绝/修复/升级、并发父表 FK 锁等待 | [constraints-followup.txt](b-evidence/constraints-followup.txt) |
+
+较 12/14 的 44 项，新增覆盖来自 C 的三项查询/工作台测试和两个参数化并发分支。本轮未新增测试。B 成功迁移期望已包括 003，失败迁移整体回滚断言保留。
+
+本轮完成 C 索引与查询结构/语义复核，详见 [b-review-c.md](b-review-c.md)。官方快照接口返回 HTTP 401，未独立重跑 C 原性能基准。真实双窗口、真实教务数据升级及 D 独立验收仍未完成，不因 49 项通过而标为完成。报告姓名和学号已由本人提供确认。
