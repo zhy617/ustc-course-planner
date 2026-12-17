@@ -5,7 +5,10 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from time import monotonic, sleep
 from copy import deepcopy
+from html import unescape
 import json
+import re
+from urllib.parse import parse_qs, urlsplit
 
 import psycopg
 import pytest
@@ -310,3 +313,20 @@ def test_workbench_limit_preserves_all_sections_of_one_course(pg_conn):
     assert single["candidates"] == list_candidates(pg_conn, "demo-plan", course_code="X")
     empty = get_plan_page_data(pg_conn, "demo-plan", search_query="no-such-course")
     assert empty["candidates"] == [] and not empty["has_more"]
+
+
+@pytest.mark.parametrize("course", ["COMP6108P", "ALL"])
+def test_member_switch_keeps_course_selection_and_limit(client, course):
+    page = client.get("/plans/demo-plan", query_string={"member": "A", "course": course, "limit": 60})
+    assert page.status_code == 200
+    html = page.get_data(as_text=True)
+    cards = re.findall(r'<article[^>]+data-section-id="([^"]+)"', html)
+    assert "COMP6108P.01" in cards
+
+    # Follow the rendered member link, including HTML-escaped query parameters.
+    href = next(unescape(link) for link in re.findall(r'<a href="([^"]+)"', html)
+                if parse_qs(urlsplit(unescape(link)).query).get("member") == ["B"])
+    assert parse_qs(urlsplit(href).query)["limit"] == ["60"]
+    switched = client.get(href)
+    assert switched.status_code == 200
+    assert re.findall(r'<article[^>]+data-section-id="([^"]+)"', switched.get_data(as_text=True)) == cards
