@@ -11,7 +11,7 @@
     <div class="member-pills" aria-label="成员切换">
       {% for m in members %}
         <span class="member-pill {% if active_member and m.member_id == active_member.member_id %}active{% endif %}">
-          <a href="{{ url_for('planner.plan_detail', plan_id=plan.plan_id, member=m.member_id, q=search_query or None, dept=selected_department or None, level=selected_level or None) }}"
+          <a href="{{ url_for('planner.plan_detail', plan_id=plan.plan_id, member=m.member_id, course=request.args.get('course') or None, limit=limit if request.args.get('limit') else None, q=search_query or None, dept=selected_department or None, level=selected_level or None) }}"
              style="color: inherit; text-decoration: none;">{{ m.nickname }}</a>
           {% if not loop.first %}
             <button type="button" class="member-pill-rm" title="移除 {{ m.nickname }}"
