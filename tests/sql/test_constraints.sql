@@ -10,7 +10,7 @@ BEGIN
         EXECUTE statement;
     EXCEPTION WHEN OTHERS THEN
         GET STACKED DIAGNOSTICS actual = RETURNED_SQLSTATE;
-        IF actual <> expected THEN
+        IF NOT (actual = ANY(string_to_array(expected, '|'))) THEN
             RAISE EXCEPTION '%: wanted %, got %', label, expected, actual;
         END IF;
         RAISE NOTICE 'PASS % [%]', label, actual;
@@ -66,12 +66,14 @@ SELECT pg_temp.expect_error('unknown plan', $$INSERT INTO member_locked_sections
 SELECT pg_temp.expect_error('cross semester insert', $$INSERT INTO member_locked_sections(plan_id,member_id,section_id) VALUES ('B-P','A','B-XNEXT')$$, '23503');
 SELECT pg_temp.expect_error('cross semester update', $$UPDATE member_locked_sections SET section_id='B-XNEXT'$$, '23503');
 SELECT pg_temp.expect_error('move lock to other plan', $$UPDATE member_locked_sections SET plan_id='B-Q'$$, '23503');
-SELECT pg_temp.expect_error('parent plan semester update', $$UPDATE shared_plans SET semester='2027-Spring' WHERE plan_id='B-P'$$, '23503');
-SELECT pg_temp.expect_error('parent section semester update', $$UPDATE sections SET semester='2028-Fall' WHERE section_id='B-X01'$$, '23503');
+-- PostgreSQL 15-17 raises 23503 (foreign_key_violation) for ON UPDATE/DELETE RESTRICT;
+-- PostgreSQL 18+ raises 23001 (restrict_violation) per SQL standard.
+SELECT pg_temp.expect_error('parent plan semester update', $$UPDATE shared_plans SET semester='2027-Spring' WHERE plan_id='B-P'$$, '23503|23001');
+SELECT pg_temp.expect_error('parent section semester update', $$UPDATE sections SET semester='2028-Fall' WHERE section_id='B-X01'$$, '23503|23001');
 SELECT pg_temp.expect_error('wrong eligibility course', $$INSERT INTO eligibility_rules(template_id,course_code,section_id,eligibility_status) VALUES ('B-T','B-Y','B-X01','allowed')$$, '23503');
 SELECT pg_temp.expect_error('eligibility update mismatch', $$UPDATE eligibility_rules SET course_code='B-Y' WHERE section_id='B-X02'$$, '23503');
-SELECT pg_temp.expect_error('parent course mismatch', $$UPDATE sections SET course_code='B-Y' WHERE section_id='B-X02'$$, '23503');
-SELECT pg_temp.expect_error('delete referenced section', $$DELETE FROM sections WHERE section_id='B-X01'$$, '23503');
+SELECT pg_temp.expect_error('parent course mismatch', $$UPDATE sections SET course_code='B-Y' WHERE section_id='B-X02'$$, '23503|23001');
+SELECT pg_temp.expect_error('delete referenced section', $$DELETE FROM sections WHERE section_id='B-X01'$$, '23503|23001');
 
 DO $$
 BEGIN
