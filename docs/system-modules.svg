@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 720" width="1120" height="720" role="img" aria-labelledby="title desc">
+<title id="title">科大选课助手 · 系统总体模块结构</title>
+<desc id="desc">工作台由共享计划、候选计算和学分审计支撑，外部数据经过校验与导入，顾问读取计算结果。</desc>
+<defs>
+<marker id="arrow" orient="auto-start-reverse" refX="8" refY="4" markerWidth="8" markerHeight="8">
+<path d="M0 0 L8 4 L0 8Z" fill="#617896"/>
+</marker>
+</defs>
+<g font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+<rect x="0" y="0" width="1120" height="720" rx="12" fill="white" stroke="none"/>
+<text x="40" y="54" text-anchor="start" fill="#142f4a" font-size="32" font-weight="700">系统总体模块结构</text>
+<text x="1080" y="52" text-anchor="end" fill="#405772" font-size="19" font-weight="600">科大选课助手    /    3.1</text>
+<rect x="40" y="90" width="1040" height="90" rx="12" fill="#142f4a" stroke="none"/>
+<text x="560" y="128" text-anchor="middle" fill="white" font-size="25" font-weight="700">共同选课工作台</text>
+<text x="560" y="158" text-anchor="middle" fill="#e5efff" font-size="18" font-weight="400">查找班次    ·    编辑课表    ·    查看学分    ·    比较成员</text>
+<path d="M560 180 V210 M200 210 H920" fill="none" stroke="#617896" stroke-width="2.5" />
+<path d="M200 210 V240" fill="none" stroke="#617896" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="40" y="240" width="320" height="134" rx="12" fill="#eef4fe" stroke="#abc2e5"/>
+<text x="200" y="280" text-anchor="middle" fill="#214e94" font-size="24" font-weight="700">共享计划</text>
+<text x="200" y="316" text-anchor="middle" fill="#142f4a" font-size="19" font-weight="500">成员档案、锁课与占位</text>
+<text x="200" y="345" text-anchor="middle" fill="#405772" font-size="19" font-weight="400">事务提交与失败回滚</text>
+<path d="M560 210 V240" fill="none" stroke="#617896" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="400" y="240" width="320" height="134" rx="12" fill="#e5f5f1" stroke="#8bbfb7"/>
+<text x="560" y="280" text-anchor="middle" fill="#076b67" font-size="24" font-weight="700">共同候选</text>
+<text x="560" y="316" text-anchor="middle" fill="#142f4a" font-size="19" font-weight="500">时段冲突、报名资格</text>
+<text x="560" y="345" text-anchor="middle" fill="#405772" font-size="19" font-weight="400">可选、待核实与禁报原因</text>
+<path d="M920 210 V240" fill="none" stroke="#617896" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="760" y="240" width="320" height="134" rx="12" fill="#eef4fe" stroke="#abc2e5"/>
+<text x="920" y="280" text-anchor="middle" fill="#214e94" font-size="24" font-weight="700">学分审计</text>
+<text x="920" y="316" text-anchor="middle" fill="#142f4a" font-size="19" font-weight="500">培养方案、已修与门槛</text>
+<text x="920" y="345" text-anchor="middle" fill="#405772" font-size="19" font-weight="400">学分归类与缺口</text>
+<path d="M200 374 V415 H434 V374" fill="none" stroke="#617896" stroke-width="2.5" marker-end="url(#arrow)"/>
+<path d="M920 374 V415 H686 V374" fill="none" stroke="#617896" stroke-width="2.5" marker-end="url(#arrow)"/>
+<text x="295" y="405" text-anchor="middle" fill="#405772" font-size="17" font-weight="500">课表</text>
+<text x="825" y="405" text-anchor="middle" fill="#405772" font-size="17" font-weight="500">归类</text>
+<path d="M560 374 V505 H655" fill="none" stroke="#617896" stroke-width="2.5" marker-end="url(#arrow)"/>
+<text x="609" y="490" text-anchor="middle" fill="#405772" font-size="16" font-weight="500">候选结果</text>
+<rect x="40" y="465" width="420" height="100" rx="12" fill="#f1f5f9" stroke="#c6d2df"/>
+<text x="64" y="503" text-anchor="start" fill="#142f4a" font-size="22" font-weight="700">数据导入与校验</text>
+<text x="64" y="538" text-anchor="start" fill="#405772" font-size="18" font-weight="500">教务快照、评课、规则与档案 JSON</text>
+<rect x="655" y="465" width="425" height="100" rx="12" fill="#f1f5f9" stroke="#c6d2df"/>
+<text x="679" y="503" text-anchor="start" fill="#142f4a" font-size="22" font-weight="700">选课顾问</text>
+<text x="679" y="538" text-anchor="start" fill="#405772" font-size="18" font-weight="500">本地推荐或可选的 DeepSeek 分析</text>
+<path d="M250 565 V610" fill="none" stroke="#617896" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="40" y="610" width="1040" height="75" rx="12" fill="#142f4a" stroke="none"/>
+<text x="64" y="656" text-anchor="start" fill="white" font-size="23" font-weight="700">PostgreSQL</text>
+<text x="265" y="656" text-anchor="start" fill="white" font-size="19" font-weight="500">课程与班次    /    规则与依据    /    共享计划与成员状态    /    评课记录</text></g></svg>
