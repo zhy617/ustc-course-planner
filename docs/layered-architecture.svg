@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 720" width="1120" height="720" role="img" aria-labelledby="title desc">
+<title id="title">科大选课助手 · 四层架构与请求路径</title>
+<desc id="desc">浏览器与服务端页面通过 Flask 路由调用应用服务，经仓储与 SQL 访问 PostgreSQL。</desc>
+<defs>
+<marker id="arrow" orient="auto-start-reverse" refX="8" refY="4" markerWidth="8" markerHeight="8">
+<path d="M0 0 L8 4 L0 8Z" fill="#617896"/>
+</marker>
+</defs>
+<g font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+<rect x="0" y="0" width="1120" height="720" rx="12" fill="white" stroke="none"/>
+<text x="40" y="54" text-anchor="start" fill="#142f4a" font-size="32" font-weight="700">四层架构与请求路径</text>
+<text x="1080" y="52" text-anchor="end" fill="#405772" font-size="19" font-weight="600">科大选课助手    /    3.2</text>
+<rect x="40" y="84" width="1040" height="114" rx="12" fill="#eef4fe" stroke="none"/>
+<rect x="40" y="84" width="208" height="114" rx="12" fill="#214e94" stroke="none"/>
+<text x="144" y="150" text-anchor="middle" fill="white" font-size="24" font-weight="700">前端</text>
+<text x="280" y="128" text-anchor="start" fill="#142f4a" font-size="22" font-weight="700">浏览器与页面模板</text>
+<text x="280" y="166" text-anchor="start" fill="#405772" font-size="18" font-weight="500">Jinja2 · HTML · CSS · JavaScript</text>
+<text x="1060" y="148" text-anchor="end" fill="#142f4a" font-size="18" font-weight="500">展示候选、提交锁课、切换成员</text>
+<path d="M180 198v41" fill="none" stroke="#617896" stroke-width="2.5" marker-end="url(#arrow)"/>
+<path d="M940 239v-41" fill="none" stroke="#617896" stroke-width="2.5" marker-end="url(#arrow)"/>
+<text x="204" y="225" text-anchor="start" fill="#405772" font-size="17" font-weight="500">HTTP 请求</text>
+<text x="918" y="225" text-anchor="end" fill="#405772" font-size="17" font-weight="500">HTML 或 JSON</text>
+<rect x="40" y="239" width="1040" height="114" rx="12" fill="#eaf7f5" stroke="none"/>
+<rect x="40" y="239" width="208" height="114" rx="12" fill="#076b67" stroke="none"/>
+<text x="144" y="305" text-anchor="middle" fill="white" font-size="24" font-weight="700">应用服务层</text>
+<text x="280" y="283" text-anchor="start" fill="#142f4a" font-size="22" font-weight="700">Flask 路由与业务服务</text>
+<text x="280" y="321" text-anchor="start" fill="#405772" font-size="18" font-weight="500">views.py · services/</text>
+<text x="1060" y="303" text-anchor="end" fill="#142f4a" font-size="18" font-weight="500">组织请求、判定冲突、计算学分、控制事务</text>
+<path d="M180 353v41" fill="none" stroke="#617896" stroke-width="2.5" marker-end="url(#arrow)"/>
+<path d="M940 394v-41" fill="none" stroke="#617896" stroke-width="2.5" marker-end="url(#arrow)"/>
+<text x="204" y="380" text-anchor="start" fill="#405772" font-size="17" font-weight="500">仓储调用或直接执行 SQL</text>
+<text x="918" y="380" text-anchor="end" fill="#405772" font-size="17" font-weight="500">行数据或异常</text>
+<rect x="40" y="394" width="1040" height="114" rx="12" fill="#eef4fe" stroke="none"/>
+<rect x="40" y="394" width="208" height="114" rx="12" fill="#214e94" stroke="none"/>
+<text x="144" y="460" text-anchor="middle" fill="white" font-size="24" font-weight="700">数据访问层</text>
+<text x="280" y="438" text-anchor="start" fill="#142f4a" font-size="22" font-weight="700">连接、仓储与参数化 SQL</text>
+<text x="280" y="476" text-anchor="start" fill="#405772" font-size="18" font-weight="500">db.py · repositories/ · psycopg</text>
+<text x="1060" y="458" text-anchor="end" fill="#142f4a" font-size="18" font-weight="500">读取计划和班次、加行锁、写入成员状态</text>
+<path d="M180 508v41" fill="none" stroke="#617896" stroke-width="2.5" marker-end="url(#arrow)"/>
+<path d="M940 549v-41" fill="none" stroke="#617896" stroke-width="2.5" marker-end="url(#arrow)"/>
+<text x="204" y="535" text-anchor="start" fill="#405772" font-size="17" font-weight="500">SQL 与参数</text>
+<text x="918" y="535" text-anchor="end" fill="#405772" font-size="17" font-weight="500">结果集或约束错误</text>
+<rect x="40" y="549" width="1040" height="114" rx="12" fill="#eaf7f5" stroke="none"/>
+<rect x="40" y="549" width="208" height="114" rx="12" fill="#076b67" stroke="none"/>
+<text x="144" y="615" text-anchor="middle" fill="white" font-size="24" font-weight="700">数据库层</text>
+<text x="280" y="593" text-anchor="start" fill="#142f4a" font-size="22" font-weight="700">PostgreSQL</text>
+<text x="280" y="631" text-anchor="start" fill="#405772" font-size="18" font-weight="500">db/migrations/001 → 002 → 003</text>
+<text x="1060" y="613" text-anchor="end" fill="#142f4a" font-size="18" font-weight="500">表、外键与检查约束、触发器、索引</text>
+<text x="40" y="702" text-anchor="start" fill="#405772" font-size="18" font-weight="500">示例路径     POST  /api/plans/{plan_id}/locks     →     计划行锁     →     替换锁课记录     →     提交或回滚</text></g></svg>
