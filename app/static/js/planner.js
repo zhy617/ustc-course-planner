@@ -307,6 +307,9 @@
 
     async saveRuleOverrides() {
       const cards = document.querySelectorAll("#audit-rules-list .audit-card");
+      for (const input of document.querySelectorAll("#audit-rules-list .override-input")) {
+        if (!input.reportValidity()) return;
+      }
       const overrides = [];
       cards.forEach((card) => {
         const ruleId = card.dataset.ruleId;
@@ -316,7 +319,7 @@
           const field = inp.dataset.field;
           const val = inp.value.trim();
           const defVal = String(inp.dataset.default || "");
-          if (val !== "" && val !== defVal) {
+          if (val !== "" && Number(val) !== Number(defVal)) {
             entry[field] = Number(val);
             changed = true;
           }
