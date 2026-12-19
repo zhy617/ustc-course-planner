@@ -924,3 +924,24 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   }
   .sidebar { border-right: none; border-bottom: 1px solid var(--border-hairline); }
 }
+
+/* 选课顾问 */
+#advisor {
+  width: min(540px, 94vw);
+  max-height: 85vh;
+  padding: 22px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-modal);
+  overflow-wrap: anywhere;
+}
+#advisor::backdrop { background: rgb(15 23 42 / 30%); }
+#advisor header, .advisor-actions { display: flex; align-items: center; gap: 8px; }
+#advisor header { justify-content: space-between; margin-bottom: 16px; }
+#advisor h2 { font-size: 18px; margin: 0; }
+#advisor textarea { display: block; width: 100%; height: auto; resize: vertical; margin: 8px 0; }
+#advisor p { color: var(--text-secondary); white-space: pre-line; line-height: 1.65; }
+#advisor #advisor-status { color: var(--accent); }
+#advisor article { border-top: 1px solid var(--border-hairline); padding-top: 12px; }
+#advisor h3 { font-size: 14px; margin: 0; }

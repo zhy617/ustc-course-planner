@@ -330,3 +330,46 @@ def test_member_switch_keeps_course_selection_and_limit(client, course):
     switched = client.get(href)
     assert switched.status_code == 200
     assert re.findall(r'<article[^>]+data-section-id="([^"]+)"', switched.get_data(as_text=True)) == cards
+
+
+def test_advisor_scope_and_cloud_opt_out(client, monkeypatch):
+    from app.services import ai_advisor_service as advisor
+
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "stub-not-a-real-key")
+    monkeypatch.setattr(advisor, "_call_deepseek_json", lambda *a, **kw: pytest.fail("应留在本地"))
+    url = "/api/plans/demo-plan/ai-advice"
+    assert b'advisor-question' in client.get("/plans/demo-plan").data
+    result = client.post(url, json={"q": "数据科学导论", "section_ids": ["X01", "X02", "Z01"],
+                                   "local_only": True, "question": "补学分"}).get_json()
+    assert result["request"]["allowed_section_ids"] == ["X02"]
+    assert result["response"]["mode"] == "local_fallback"
+    assert "学分" in result["response"]["markdown_summary"]
+    for sid in ["X01", "Z01", "Y01", "FAKE"]:
+        response = client.post(url, json={"course": "ALL", "section_ids": [sid]}).get_json()["response"]
+        assert not response["recommendations"]
+    assert client.post(url, json={"section_ids": "invalid"}).status_code == 400
+
+
+def test_advisor_handles_invalid_remote_advice_and_timeout(client, monkeypatch):
+    from app.services import ai_advisor_service as advisor
+
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "stub-not-a-real-key")
+    def ask():
+        data = client.post("/api/plans/demo-plan/ai-advice", json={"course": "X"}).get_json()
+        assert [r["section_id"] for r in data["response"]["recommendations"]] == ["X02"]
+        return data["response"]
+
+    monkeypatch.setattr(advisor, "_call_deepseek_json", lambda *a, **kw:
+                        '{"recommendations":[{"section_id":"X02"},{"section_id":"X02"}]}')
+    assert ask()["mode"] == "deepseek"
+    for sid in ["X01", "FAKE"]:
+        monkeypatch.setattr(advisor, "_call_deepseek_json", lambda *a, **kw:
+                            '{"recommendations":[{"section_id":"' + sid + '"}]}')
+        assert ask()["mode"] == "local_fallback"
+
+    def unavailable(*args, **kwargs):
+        raise TimeoutError("private upstream message")
+
+    monkeypatch.setattr(advisor, "_call_deepseek_json", unavailable)
+    result = ask()
+    assert result["mode"] == "local_fallback" and "private" not in result["error"]
