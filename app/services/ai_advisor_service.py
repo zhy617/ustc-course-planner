@@ -7,7 +7,6 @@ import json
 import os
 import re
 from typing import Any
-from urllib import error as urllib_error
 from urllib import request as urllib_request
 
 import psycopg
@@ -16,6 +15,7 @@ from app.services.ai_contract_validator import (
     validate_ai_advice_contract,
     validate_ai_parse_contract,
 )
+from app.services.candidate_service import summarize_candidate_groups
 from app.services.plan_service import get_plan_page_data
 
 DEFAULT_DEEPSEEK_BASE_URL = "https://api.deepseek.com/chat/completions"
@@ -67,11 +67,11 @@ def build_plan_context_text(page_data: dict[str, Any]) -> str:
     candidates = page_data["candidates"]
 
     lines: list[str] = [
-        f"共享计划：{plan['title']}（学期：{plan['semester']}，当前筛选：{page_data['selected_course']}）",
+        f"共同选课（学期：{plan['semester']}，当前筛选：{page_data['selected_course']}）",
         "",
         "【计划成员、已锁课表与当前学分缺口】",
     ]
-    for mem in members:
+    for index, mem in enumerate(members, 1):
         locked_desc = (
             "；".join(f"{lk['section_id']} {lk['course_name']}({lk['meetings_display']})" for lk in mem["locked_sections"])
             if mem["locked_sections"]
@@ -86,7 +86,7 @@ def build_plan_context_text(page_data: dict[str, Any]) -> str:
                 if r["status"] == "in_progress" and r.get("gap")
             ]
             gap_txt = f" | 当前缺口：{'；'.join(gaps[:4])}" if gaps else " | 学分要求已基本满足"
-        lines.append(f"- 成员 {mem['member_id']} {mem['nickname']}：{locked_desc}{gap_txt}")
+        lines.append(f"- 成员 {index}：{locked_desc}{gap_txt}")
 
     lines.append("")
     lines.append("【候选班次白名单与评课社区口碑】")
@@ -113,22 +113,25 @@ def build_plan_context_text(page_data: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def _build_local_recommendations(page_data: dict[str, Any]) -> tuple[list[dict[str, Any]], str]:
+def _build_local_recommendations(page_data: dict[str, Any], question: str) -> tuple[list[dict[str, Any]], str]:
     """无 DeepSeek Key 时基于 PostgreSQL 实测候选与评课分数生成确定性本地推荐。"""
     grouped = page_data["grouped_candidates"]
+    def rank(candidate):
+        rating = (candidate.get("review") or {}).get("icourse_score") or 0.0
+        gaps = sum(len(m["credit_impact"]["fills_rule_ids"]) for m in candidate["members"])
+        return (gaps, rating) if "缺口" in question or "学分" in question else (rating, gaps)
+
     avail = sorted(
         grouped["available"],
-        key=lambda c: (c.get("review") or {}).get("icourse_score") or 0.0,
+        key=rank,
         reverse=True,
     )
     pending = grouped["pending"]
     blocked = grouped["blocked"]
 
     recs: list[dict[str, Any]] = []
-    md_lines: list[str] = [
-        "（当前未配置 `DEEPSEEK_API_KEY`，以下为符合 Model 5B Grounding 校验的本地规则分析预览。）",
-        "",
-    ]
+    md_lines = ["本地建议按可补的学分要求排序。" if "学分" in question or "缺口" in question
+                else "本地建议优先参考评课分数。"]
 
     for idx, cand in enumerate(avail[:3], start=1):
         rev = cand.get("review")
@@ -157,19 +160,12 @@ def _build_local_recommendations(page_data: dict[str, Any]) -> tuple[list[dict[s
                 "pitfall_warnings": warnings[:3],
             }
         )
-        md_lines.append(
-            f"{idx}. **推荐 `{cand['section_id']}` 《{cand['course_name']}》（{cand['instructor_name']} · {cand['campus']}）**\n"
-            f"   - 学分口径：{credit_fit}\n"
-            f"   - 口碑亮点：{' / '.join(highlights) if highlights else '暂无评课数据'}\n"
-            f"   - 避坑提醒：{'；'.join(warnings[:2]) if warnings else '无明显槽点'}"
-        )
+        md_lines.append(f"{idx}. {cand['section_id']} {cand['course_name']} · {credit_fit}")
 
     if not avail:
-        md_lines.append("1. **当前无直接可同修班次**：" + (page_data.get("divergence_notice") or "请检查下方冲突并尝试调课。"))
-    if pending:
-        md_lines.append(f"- **待核实班次**：{'、'.join(c['section_id'] for c in pending)}（缺少报名资格依据）。")
-    if blocked:
-        md_lines.append(f"- **已排除班次**：{'；'.join(f'`{c['section_id']}`({c['status_reason']})' for c in blocked[:3])}。")
+        md_lines.append(page_data.get("divergence_notice") or "目前没有可确认同修的班次。")
+    for c in (pending + blocked)[:5]:
+        md_lines.append(f"{c['section_id']} · {c['status_reason']}")
 
     return recs, "\n".join(md_lines)
 
@@ -180,15 +176,31 @@ def ask_deepseek_advisor(
     question: str,
     selected_course: str | None = None,
     api_key_override: str | None = None,
+    *,
+    search_query: str | None = None,
+    department: str | None = None,
+    education_level: str | None = None,
+    limit: int = 30,
+    section_ids: list[str] | None = None,
+    local_only: bool = False,
 ) -> dict[str, Any]:
-    """Model 5B：结合 PostgreSQL 实时数据给出受 Grounding 校验约束的选课建议。"""
+    """按服务端重算的可选范围推荐，页面参数只能进一步缩小范围。"""
     clean_q = (question or "").strip() or "结合两人的学分缺口、已锁课表和评课社区口碑，推荐最适合一起选的班次并提醒槽点。"
-    page_data = get_plan_page_data(conn, plan_id=plan_id, selected_course=selected_course)
-    allowed_ids = [c["section_id"] for c in page_data["candidates"]]
-    allowed_set = set(allowed_ids)
-    cand_by_id = {c["section_id"]: c for c in page_data["candidates"]}
-
-    api_key = (api_key_override or os.environ.get("DEEPSEEK_API_KEY") or "").strip()
+    page_data = get_plan_page_data(
+        conn, plan_id=plan_id, selected_course=selected_course,
+        search_query=search_query, department=department, education_level=education_level, limit=limit,
+    )
+    visible = set(section_ids) if section_ids is not None else None
+    candidates = [c for c in page_data["candidates"] if visible is None or c["section_id"] in visible]
+    for c in candidates:
+        if not c["meetings"] and c["status"] == "available":
+            c.update(status="pending", status_reason="未提供上课时段，请先核实")
+    summary = summarize_candidate_groups(candidates, page_data["members"])
+    page_data.update(candidates=candidates, grouped_candidates=summary["grouped"],
+                     divergence_notice=summary["divergence_notice"])
+    cand_by_id = {c["section_id"]: c for c in summary["grouped"]["available"]}
+    allowed_ids = list(cand_by_id)
+    api_key = "" if local_only else (api_key_override or os.environ.get("DEEPSEEK_API_KEY") or "").strip()
     base_url = (os.environ.get("DEEPSEEK_BASE_URL") or DEFAULT_DEEPSEEK_BASE_URL).strip()
     model = (os.environ.get("DEEPSEEK_MODEL") or DEFAULT_DEEPSEEK_MODEL).strip()
 
@@ -202,8 +214,8 @@ def ask_deepseek_advisor(
         "model": model if api_key else "local-rule-preview",
     }
 
-    if not api_key:
-        recs, md = _build_local_recommendations(page_data)
+    def local(reason: str = "") -> dict[str, Any]:
+        recs, md = _build_local_recommendations(page_data, clean_q)
         contract = {
             "schema_version": "1.0",
             "request": request_envelope,
@@ -216,11 +228,14 @@ def ask_deepseek_advisor(
                 "recommendations": recs,
                 "alternative_swaps": [],
                 "markdown_summary": md,
-                "error": None,
+                "error": reason or None,
             },
         }
         validate_ai_advice_contract(contract)
         return contract
+
+    if not api_key or not allowed_ids:
+        return local()
 
     context_text = build_plan_context_text(page_data)
     system_prompt = (
@@ -242,12 +257,18 @@ def ask_deepseek_advisor(
         )
         parsed = json.loads(raw_content)
         raw_recs = parsed.get("recommendations") or []
+        if not isinstance(raw_recs, list):
+            return local("云端返回格式异常，已使用本地分析。")
+        seen = set()
         # 严格执行防幻觉 Grounding 过滤，仅保留白名单内的真实 section_id
         grounded_recs: list[dict[str, Any]] = []
         for item in raw_recs:
             sid = str(item.get("section_id") or "")
-            if sid not in allowed_set:
+            if sid not in cand_by_id:
+                return local("云端建议包含不可选班次，已使用本地分析。")
+            if sid in seen:
                 continue
+            seen.add(sid)
             src_cand = cand_by_id[sid]
             grounded_recs.append(
                 {
@@ -256,12 +277,16 @@ def ask_deepseek_advisor(
                     "course_name": src_cand["course_name"],
                     "verdict_status": src_cand["status"],
                     "why_recommended": str(item.get("why_recommended") or src_cand["status_reason"]),
-                    "credit_fit_summary": item.get("credit_fit_summary"),
+                    "credit_fit_summary": "；".join(
+                        f"{m['short_name']}：{m['credit_module_display']}" for m in src_cand["members"]
+                    ),
                     "review_highlights": list(item.get("review_highlights") or []),
                     "pitfall_warnings": list(item.get("pitfall_warnings") or []),
                 }
             )
 
+        if not grounded_recs:
+            return local("云端没有给出有效班次，已使用本地分析。")
         md_summary = str(parsed.get("markdown_summary") or "已完成分析，请查看推荐列表。")
         contract = {
             "schema_version": "1.0",
@@ -280,37 +305,9 @@ def ask_deepseek_advisor(
         }
         validate_ai_advice_contract(contract)
         return contract
-    except urllib_error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="ignore")[:300]
-        return {
-            "schema_version": "1.0",
-            "request": request_envelope,
-            "response": {
-                "ok": False,
-                "mode": "error",
-                "model": model,
-                "grounding_checked": False,
-                "recommendations": [],
-                "alternative_swaps": [],
-                "markdown_summary": f"DeepSeek API 调用失败（HTTP {exc.code}）",
-                "error": f"DeepSeek API HTTP {exc.code}: {detail}",
-            },
-        }
-    except Exception as exc:
-        return {
-            "schema_version": "1.0",
-            "request": request_envelope,
-            "response": {
-                "ok": False,
-                "mode": "error",
-                "model": model,
-                "grounding_checked": False,
-                "recommendations": [],
-                "alternative_swaps": [],
-                "markdown_summary": f"DeepSeek 调用异常：{exc}",
-                "error": str(exc),
-            },
-        }
+    except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+        # 不向页面透传第三方服务的错误正文或请求凭据。
+        return local("云端暂不可用，已使用本地分析。")
 
 
 def _cn_num_to_float(token: str) -> float | None:
