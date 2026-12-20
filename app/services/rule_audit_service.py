@@ -17,7 +17,7 @@ def apply_member_rule_customizations(
     rules: list[dict[str, Any]] = list(effective.get("rules") or [])
 
     for ov in rule_overrides or []:
-        tid = ov.get("id")
+        tid = ov.get("id") or ov.get("rule_id")
         if not tid:
             continue
         if ov.get("disabled") is True:
@@ -25,6 +25,13 @@ def apply_member_rule_customizations(
             continue
         matched = next((r for r in rules if r["id"] == tid), None)
         if matched is not None:
+            # 档案用 id/min/max，工作台用 rule_id/min_credits 等带单位的字段。
+            if "id" not in ov:
+                for bound in ("min", "max"):
+                    field = f"{bound}_{matched.get('metric')}"
+                    if field in ov:
+                        matched[bound] = ov[field]
+                continue
             for k, v in ov.items():
                 if k in ("id", "disabled"):
                     continue

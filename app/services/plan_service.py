@@ -326,6 +326,8 @@ def update_member_rule_overrides(
     """更新成员个人培养方案的学分下限/上限微调（写入 plan_members.rule_overrides）。"""
     import json as _json
 
+    from math import isfinite
+
     clean_overrides: list[dict[str, Any]] = []
     for item in overrides:
         if not isinstance(item, dict):
@@ -337,7 +339,15 @@ def update_member_rule_overrides(
         for key in ("min_credits", "max_credits", "min_courses", "max_courses"):
             val = item.get(key)
             if val is not None and str(val).strip() != "":
-                entry[key] = float(val) if "credits" in key else int(val)
+                if isinstance(val, bool) or not isinstance(val, (float, int, str)):
+                    raise PlanError("门槛必须为数字")
+                value = float(val)
+                if not isfinite(value) or value < 0 or ("courses" in key and not value.is_integer()):
+                    raise PlanError("门槛必须非负，门数必须为整数")
+                entry[key] = value if "credits" in key else int(value)
+        for metric in ("credits", "courses"):
+            if entry.get(f"min_{metric}", 0) > entry.get(f"max_{metric}", float("inf")):
+                raise PlanError("下限不能超过上限")
         if len(entry) > 1:
             clean_overrides.append(entry)
 
@@ -524,6 +534,9 @@ def get_plan_page_data(
         mem["locked_section_ids"] = locked_ids_by_member.get(mid, set())
         mem["busy_slots"] = busy_by_member.get(mid, [])
         mem["credit_audit"] = audits_by_member.get(mid)
+        # 页面编辑的是个人差异，保存时需要与原模板门槛比较。
+        bundle = bundles_by_member.get(mid) or {}
+        mem["rule_defaults"] = {rule["id"]: rule for rule in bundle.get("rules", [])}
         mem["completed_course_codes"] = completed_codes_by_member.get(mid, set())
         seen_c: dict[str, float] = {}
         for lk in mem_locks:

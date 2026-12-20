@@ -166,3 +166,47 @@ def test_interactive_personal_first_apis(ui_pg_client):
     )
     assert r_ov_reset.status_code == 200
     assert r_ov_reset.get_json()["rule_overrides"] == []
+
+
+def test_card_status_and_credit_details_follow_candidates(ui_pg_client):
+    def card(sid, member="A"):
+        html = ui_pg_client.get(f"/plans/demo-plan?course={sid[0]}&member={member}").get_data(as_text=True)
+        return html.split(f'data-section-id="{sid}"', 1)[1].split("</article>", 1)[0]
+
+    assert 'data-conflict="1"' in card("X01")
+    assert 'data-joint-ok="0"' in card("X01", "B")
+    assert 'data-joint-ok="1"' in card("X02")
+    assert 'data-gap="1"' in card("X02")
+    assert "专业选修" in card("X02") and "跨领域" in card("X02")
+    assert "资格待核实" in card("Y01") and "共同无冲突" not in card("Y01")
+    assert "乙禁报" in card("Z01") and "共同无冲突" not in card("Z01")
+    result = ui_pg_client.post("/api/plans/demo-plan/locks", json={"member_id": "B", "section_ids": ["MATH301-01"]})
+    assert result.status_code == 200
+    for member in ("A", "B"):
+        html = ui_pg_client.get(f"/plans/demo-plan?course=X&member={member}").get_data(as_text=True)
+        assert "甲 可选 X02" in html and "乙 可选 X01" in html
+        assert 'data-joint-ok="1"' not in html
+
+
+def test_personal_thresholds_recalculate_and_reset(ui_pg_client):
+    path = "/api/plans/demo-plan/members/A/rule-overrides"
+
+    def rules():
+        rows = ui_pg_client.get("/api/plans/demo-plan/audits").get_json()["audits"]["A"]["rule_results"]
+        html = ui_pg_client.get("/plans/demo-plan?member=A").get_data(as_text=True)
+        assert html.count('class="audit-card"') == len(rows) > 0
+        assert 'data-field="min_credits"' in html
+        return {r["rule_id"]: r for r in rows}
+
+    rid = "course-total-min"
+    before = rules()[rid]
+    assert before["min_required"] == 25
+    payload = [{"rule_id": rid, "min_credits": 99}, {"rule_id": "math-min-one", "min_courses": 3}]
+    assert ui_pg_client.post(path, json={"rule_overrides": payload}).status_code == 200
+    after = rules()
+    assert after[rid]["min_required"] == 99
+    assert after[rid]["gap"] == 99 - before["current_value"]
+    assert after["math-min-one"]["min_required"] == 3
+    assert ui_pg_client.post(path, json={"rule_overrides": [{"rule_id": rid, "min_credits": -1}]}).status_code == 400
+    assert ui_pg_client.post(path, json={"rule_overrides": []}).status_code == 200
+    assert rules()[rid] == before
