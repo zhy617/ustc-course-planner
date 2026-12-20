@@ -34,6 +34,7 @@
 {% endblock %}
 
 {% block topbar_right %}
+  <button type="button" id="advisor-open" class="btn" aria-haspopup="dialog">AI 选课顾问</button>
   {% if active_member %}
     <a class="btn" href="{{ url_for('planner.download_member_profile', plan_id=plan.plan_id, member_id=active_member.member_id) }}">
       导出 JSON
@@ -45,6 +46,7 @@
 {% endblock %}
 
 {% block content %}
+  {% include "advisor.html" %}
 {% set cur_id = active_member.member_id if active_member else '' %}
 {% set cur_locked_ids = active_member.locked_section_ids if active_member else [] %}
 {% set cur_completed = active_member.completed_course_codes if active_member else [] %}
@@ -490,5 +492,6 @@
 {% endblock %}
 
 {% block scripts %}
+  <script src="{{ url_for('static', filename='js/advisor.js') }}" defer></script>
 <script src="{{ url_for('static', filename='js/planner.js') }}"></script>
 {% endblock %}

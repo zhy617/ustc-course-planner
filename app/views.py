@@ -9,7 +9,7 @@ import psycopg
 
 from app.db import get_db, run_migrations
 from app.repositories import plan_repo, rule_repo
-from app.services.ai_advisor_service import ask_deepseek_advisor, parse_rules_with_ai
+from app.services.ai_advisor_service import ask_deepseek_advisor, is_deepseek_configured, parse_rules_with_ai
 from app.services.candidate_service import (
     compute_plan_member_audits,
     list_candidates,
@@ -45,7 +45,7 @@ bp = Blueprint("planner", __name__)
 
 
 # ============================================================================
-# 服务端 HTML 页面与交互表单路由（不含 AI 界面，AI 界面在独立分支接入）
+# 服务端 HTML 页面与交互表单路由
 # ============================================================================
 
 
@@ -109,7 +109,9 @@ def plan_detail(plan_id: str):
 
     members = page_data["members"]
     active_member = next((m for m in members if m["member_id"] == active_member_id), None) or (members[0] if members else None)
-    return render_template("plan_detail.html", active_member=active_member, **page_data)
+    return render_template(
+        "plan_detail.html", active_member=active_member, advisor_online=is_deepseek_configured(), **page_data
+    )
 
 
 @bp.post("/plans/<plan_id>/locks")
@@ -319,7 +321,22 @@ def api_import_member_profile(plan_id: str, member_id: str):
 def api_ai_advice(plan_id: str):
     """Model 5B：基于 PostgreSQL 实测候选与评课口碑的防幻觉选课顾问接口。"""
     payload = request.get_json(silent=True) or {}
+    if not isinstance(payload, dict):
+        return jsonify(ok=False, error="请提交 JSON 对象"), 400
     question = str(payload.get("question") or "")
+    if len(question) > 600:
+        return jsonify(ok=False, error="问题请控制在 600 字内"), 400
+    if not isinstance(payload.get("local_only", False), bool):
+        return jsonify(ok=False, error="local_only 必须为布尔值"), 400
+    try:
+        limit = int(payload.get("limit", 30))
+    except (ValueError, TypeError, OverflowError):
+        return jsonify(ok=False, error="limit 必须为整数"), 400
+    if any(not isinstance(payload.get(k, ""), (str, type(None))) for k in ("course", "q", "dept", "level")):
+        return jsonify(ok=False, error="筛选参数必须为文本"), 400
+    visible = payload.get("section_ids")
+    if visible is not None and (not isinstance(visible, list) or not all(isinstance(s, str) for s in visible)):
+        return jsonify(ok=False, error="section_ids 必须为班次号数组"), 400
     course_param = payload.get("course") or None
     api_key = str(payload.get("api_key") or "").strip() or None
 
@@ -330,6 +347,12 @@ def api_ai_advice(plan_id: str):
             plan_id=plan_id,
             question=question,
             selected_course=course_param,
+            search_query=payload.get("q"),
+            department=payload.get("dept"),
+            education_level=payload.get("level"),
+            limit=limit,
+            section_ids=visible,
+            local_only=payload.get("local_only", False),
             api_key_override=api_key,
         )
         status_code = 200 if contract["response"]["ok"] else 502
