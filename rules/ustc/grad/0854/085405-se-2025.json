@@ -1,0 +1,182 @@
+{
+  "$schema": "../../../schema/rule-profile.schema.json",
+  "schema_version": "1.0",
+  "extends": [
+    "ustc/shared/grad-public-base"
+  ],
+  "meta": {
+    "id": "ustc/grad/0854/085405-se-2025",
+    "school": "USTC",
+    "degree_level": "master_prof",
+    "college": "软件学院",
+    "category_code": "0854",
+    "major_code": "085405",
+    "major_name": "软件工程",
+    "title": "电子信息专硕 · 软件工程（085405，软件学院 2025版）",
+    "cohort_years": [2025, 2026],
+    "is_abstract": false,
+    "notes": [
+      "电子信息（0854）中软件工程领域独立培养，直接继承全校研究生公共基线 grad-public-base。",
+      "课程号与学分已对照 2026 秋季软件学院（合肥/苏州）真实开课清单核验。"
+    ],
+    "source": {
+      "doc_title": "中国科学技术大学软件学院电子信息（软件工程 085405）专硕培养方案（2025版）",
+      "doc_url": "https://catalog.ustc.edu.cn/",
+      "verified_at": "2026-12-21",
+      "contributors": ["SA26218210"]
+    }
+  },
+  "pools": {
+    "public_domain_english": {
+      "label": "专业英语（软件学院必修）",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "EIEN6001U", "name": "专业英语", "credits": 2.0, "hours": "40" }
+        ]
+      }
+    },
+    "domain_foundation": {
+      "label": "软件工程（085405）专业基础课",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "EIEN6002P", "name": "组合数学", "credits": 3.0, "hours": "60" },
+          { "code": "EIEN6004P", "name": "算法设计与分析", "credits": 3.0, "hours": "60" },
+          { "code": "EIEN6006P", "name": "高级软件工程", "credits": 3.0, "hours": "60", "note": "软件工程核心必修" },
+          { "code": "EIEN6007P", "name": "系统建模与分析", "credits": 3.0, "hours": "60" },
+          { "code": "EIEN6008P", "name": "软件体系结构", "credits": 3.0, "hours": "60" },
+          { "code": "EIEN6009P", "name": "软件测试方法和技术", "credits": 3.0, "hours": "60" },
+          { "code": "EIEN6011P", "name": "高级数据库技术", "credits": 3.0, "hours": "60" },
+          { "code": "EIEN6013P", "name": "信息安全", "credits": 3.0, "hours": "60" },
+          { "code": "EIEN6015P", "name": "高级网络技术", "credits": 3.0, "hours": "60" }
+        ]
+      }
+    },
+    "domain_elective": {
+      "label": "软件工程（085405）专业选修与实践课",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "EIEN6020P", "name": "嵌入式系统设计", "credits": 3.0, "hours": "60" },
+          { "code": "EIEN6021P", "name": "实时系统设计", "credits": 3.0, "hours": "60" },
+          { "code": "EIEN6023P", "name": "数字系统设计", "credits": 3.0, "hours": "60" },
+          { "code": "EIEN6028P", "name": "分布式与云计算", "credits": 3.0, "hours": "60" },
+          { "code": "EIEN6030P", "name": "人工智能", "credits": 3.0, "hours": "60" },
+          { "code": "EIEN6402P", "name": "高级图像处理与分析", "credits": 3.0, "hours": "60" },
+          { "code": "EIEN6410P", "name": "自然语言处理", "credits": 2.0, "hours": "40" },
+          { "code": "EIEN6421P", "name": "嵌入式linux", "credits": 3.0, "hours": "60" },
+          { "code": "EIEN6454P", "name": "实用算法设计", "credits": 3.0, "hours": "60" },
+          { "code": "EIEN6715P", "name": "设备驱动程序设计", "credits": 1.0, "hours": "20" },
+          { "code": "EIEN6716P", "name": "网络程序设计", "credits": 1.0, "hours": "20" },
+          { "code": "EIEN6719P", "name": "深度学习实践", "credits": 1.0, "hours": "20" }
+        ]
+      }
+    },
+    "milestones": {
+      "label": "必修环节（9 学分）",
+      "selector": {
+        "type": "milestone_list",
+        "items": [
+          { "code": "MPRO6406M", "name": "专业实践", "credits": 6.0 },
+          { "code": "MPRO6201M", "name": "学位论文开题", "credits": 1.0 },
+          { "code": "MPRO6301M", "name": "学位论文中期", "credits": 1.0 },
+          { "code": "MPRO6101M", "name": "学术报告", "credits": 1.0, "min_events": 8 }
+        ]
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "pub-domain-english",
+      "type": "require_all",
+      "label": "软件工程专业英语必修（2 学分）",
+      "pool": "public_domain_english"
+    },
+    {
+      "id": "se-core-required",
+      "type": "require_all",
+      "label": "软件工程核心必修课（高级软件工程）",
+      "codes": ["EIEN6006P"]
+    },
+    {
+      "id": "foundation-min",
+      "type": "threshold",
+      "label": "专业基础课不少于 12 学分",
+      "pools": ["domain_foundation"],
+      "metric": "credits",
+      "min": 12.0
+    },
+    {
+      "id": "pro-combined-min",
+      "type": "threshold",
+      "label": "专业基础 + 专业选修合计不少于 21 学分",
+      "pools": ["domain_foundation", "domain_elective"],
+      "metric": "credits",
+      "min": 21.0
+    },
+    {
+      "id": "course-total-min",
+      "type": "threshold",
+      "label": "课程学习总学分不少于 30 学分",
+      "pools": [
+        "public_fixed",
+        "public_politics_opt",
+        "public_english_opt",
+        "public_domain_english",
+        "domain_foundation",
+        "domain_elective",
+        "course_total_extra"
+      ],
+      "metric": "credits",
+      "min": 30.0
+    },
+    {
+      "id": "milestones-min",
+      "type": "threshold",
+      "label": "必修环节须修满 9 学分",
+      "pools": ["milestones"],
+      "metric": "credits",
+      "min": 9.0
+    },
+    {
+      "id": "grand-total-min",
+      "type": "threshold",
+      "label": "学位申请总学分不少于 39 学分",
+      "pools": [
+        "public_fixed",
+        "public_politics_opt",
+        "public_english_opt",
+        "public_domain_english",
+        "domain_foundation",
+        "domain_elective",
+        "course_total_extra",
+        "milestones"
+      ],
+      "metric": "credits",
+      "min": 39.0
+    },
+    {
+      "id": "grade-policy-se",
+      "type": "grade_policy",
+      "label": "专业基础课加权平均成绩 >= 75 分，单科 >= 60 分",
+      "weighted_avg_pools": ["domain_foundation"],
+      "min_weighted_avg": 75,
+      "min_course_score": 60
+    }
+  ],
+  "rule_overrides": [
+    {
+      "id": "cross-major-transfer",
+      "metric": "courses",
+      "max": 2,
+      "label": "软件学院跨专业选修课程最多认证 2 门计入专业选修"
+    }
+  ],
+  "equivalents": [
+    ["COMP6001P", "EIEN6004P"],
+    ["COMP6002P", "EIEN6002P"],
+    ["COMP6105P", "EIEN6006P"],
+    ["COMP6108P", "EIEN6011P"]
+  ]
+}

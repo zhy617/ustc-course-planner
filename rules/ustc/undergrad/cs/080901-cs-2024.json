@@ -1,0 +1,140 @@
+{
+  "$schema": "../../../schema/rule-profile.schema.json",
+  "schema_version": "1.0",
+  "extends": [
+    "ustc/shared/undergrad-public-base"
+  ],
+  "meta": {
+    "id": "ustc/undergrad/cs/080901-cs-2024",
+    "school": "USTC",
+    "degree_level": "undergrad",
+    "college": "计算机科学与技术学院",
+    "major_code": "080901",
+    "major_name": "计算机科学与技术",
+    "title": "计算机科学与技术学院 · 计算机科学与技术本科培养方案（2024级）",
+    "cohort_years": [2024, 2025],
+    "is_abstract": false,
+    "notes": [
+      "继承全校本科公共基线 ustc/shared/undergrad-public-base，包含高阶/荣誉课单向替代关系。",
+      "核心课程号均与 2026 秋季教务处真实开课快照一致。"
+    ],
+    "source": {
+      "doc_title": "中国科学技术大学计算机科学与技术本科培养方案（2024级）",
+      "doc_url": "https://catalog.ustc.edu.cn/",
+      "verified_at": "2026-12-21",
+      "contributors": ["SA26218210"]
+    }
+  },
+  "pools": {
+    "math_physics_core": {
+      "label": "数理基础必修课",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "MATH1006", "name": "数学分析(B1)", "credits": 6.0 },
+          { "code": "MATH1008", "name": "数学分析(B3)", "credits": 4.0 },
+          { "code": "MATH1009", "name": "线性代数(B1)", "credits": 4.0 },
+          { "code": "PHYS1001B", "name": "力学B", "credits": 2.5 }
+        ]
+      }
+    },
+    "major_core": {
+      "label": "计算机专业核心必修课",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "011044", "name": "计算机导论", "credits": 1.0 },
+          { "code": "CS1002A", "name": "计算系统概论A", "credits": 4.0 },
+          { "code": "CS2502A", "name": "数据结构A", "credits": 4.0 },
+          { "code": "011040", "name": "图论", "credits": 3.0 },
+          { "code": "011146", "name": "算法基础", "credits": 3.5 },
+          { "code": "011144", "name": "计算机网络", "credits": 3.5 },
+          { "code": "011163", "name": "编译原理和技术", "credits": 4.0 }
+        ]
+      }
+    },
+    "major_elective": {
+      "label": "计算机专业选修课",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "011179", "name": "Web信息处理与应用", "credits": 3.5 },
+          { "code": "011187", "name": "数据隐私的方法伦理和实践", "credits": 3.5 },
+          { "code": "CS4002", "name": "计算机图形学理论和应用", "credits": 3.5 },
+          { "code": "CS4008", "name": "软件工程实践", "credits": 2.5 },
+          { "code": "CS4010", "name": "数理逻辑进阶与应用", "credits": 2.0 },
+          { "code": "CS4011", "name": "算法博弈论", "credits": 2.5 },
+          { "code": "COMP6108P", "name": "高级数据库系统", "credits": 3.5, "note": "本科高年级可选修本研贯通课" },
+          { "code": "DSCI6002P", "name": "深度学习", "credits": 4.0, "note": "本科高年级可选修本研贯通课" }
+        ]
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "cs-math-physics-required",
+      "type": "require_all",
+      "label": "数理基础必修课全部修读",
+      "pool": "math_physics_core"
+    },
+    {
+      "id": "cs-major-core-required",
+      "type": "require_all",
+      "label": "计算机专业核心课全部必修",
+      "pool": "major_core"
+    },
+    {
+      "id": "cs-major-elective-min",
+      "type": "threshold",
+      "label": "计算机专业选修课不少于 12 学分",
+      "pools": ["major_elective"],
+      "metric": "credits",
+      "min": 12.0
+    },
+    {
+      "id": "cs-pro-total-min",
+      "type": "threshold",
+      "label": "专业核心 + 专业选修合计不少于 35 学分",
+      "pools": ["major_core", "major_elective"],
+      "metric": "credits",
+      "min": 35.0
+    }
+  ],
+  "substitutions": [
+    {
+      "higher": ["MATH1001"],
+      "satisfies": "MATH1006",
+      "note": "数学分析(A1) 可替代数学分析(B1)"
+    },
+    {
+      "higher": ["MATH1003"],
+      "satisfies": "MATH1008",
+      "note": "数学分析(A3) 可替代数学分析(B3)"
+    },
+    {
+      "higher": ["PHYS1001A", "PHYS1001H"],
+      "satisfies": "PHYS1001B",
+      "note": "力学A / 力学(H) 可替代力学B"
+    },
+    {
+      "higher": ["011704"],
+      "satisfies": "CS1002A",
+      "note": "计算机系统概论(H) 可替代计算系统概论A"
+    },
+    {
+      "higher": ["CS2701"],
+      "satisfies": "011040",
+      "note": "图论(H) 可替代图论"
+    },
+    {
+      "higher": ["CS3701"],
+      "satisfies": "011146",
+      "note": "算法基础(H) 可替代算法基础"
+    },
+    {
+      "higher": ["011703"],
+      "satisfies": "011163",
+      "note": "编译原理和技术(H) 可替代编译原理和技术"
+    }
+  ]
+}
