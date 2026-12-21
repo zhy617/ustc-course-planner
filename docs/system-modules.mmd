@@ -1,0 +1,48 @@
+---
+config:
+  theme: neutral
+---
+flowchart TB
+    subgraph UI["选课工作台前端（Jinja2 + planner.js）"]
+        WB["共同选课工作台<br/>多维筛选 / 13节周课表 / 好友 JSON 导入导出"]
+    end
+
+    subgraph CORE["核心业务模块（app/services/）"]
+        PLAN["共享计划管理<br/>plan_service.py<br/>成员状态 / 锁课 / 占位 / 显式 ACID 事务"]
+        CAND["共同候选与冲突判定<br/>candidate_service.py + conflict_service.py<br/>周次数组交集 / 星期节次 / 资格核验"]
+        AUDIT["通用学分审计引擎<br/>rule_audit_service.py + rule_loader.py<br/>多基线继承 / 阈值缺口 / 上限截断 / 替代互斥"]
+        AI["AI 选课顾问与规则解析<br/>ai_advisor_service.py + ai_contract_validator.py<br/>DeepSeek 云端分析 + 异常本地回退"]
+    end
+
+    subgraph INGEST["数据抓取、校验与集成模块（scripts/ + importers.py）"]
+        CRAWL_CAT["教务开课抓取<br/>scripts/fetch_ustc_catalog.py<br/>Model 2A (2,883 班次)"]
+        CRAWL_REV["评课社区抓取<br/>scripts/fetch_icourse_reviews.py<br/>Model 2B (icourse.club)"]
+        RULES_LIB["全校培养方案规则库<br/>rules/ustc/**/*.json<br/>Model 1 (12 份本/硕模板)"]
+        QUAL["数据质量核验<br/>scripts/check_data_quality.py<br/>完整性 / 分布 / 覆盖率"]
+        IMP["幂等事务导入器<br/>app/services/importers.py<br/>Flask CLI & HTTP 导入"]
+    end
+
+    subgraph DB["PostgreSQL 关系数据库（15 张领域表）"]
+        PG[("courses / sections / section_meetings<br/>course_reviews / rule_templates / rule_pools<br/>shared_plans / plan_members / member_locked_sections")]
+    end
+
+    WB -->|"筛选 / 加退课 / 好友导入"| PLAN
+    WB -->|"查询共同候选与口碑"| CAND
+    WB -->|"查看毕业缺口与门槛微调"| AUDIT
+    WB -->|"提问 / 避坑建议"| AI
+
+    PLAN -->|"成员锁课与占位课表"| CAND
+    AUDIT -->|"课程归类与缺口影响"| CAND
+    CAND -->|"可共同班次与评课口碑"| AI
+    AUDIT -->|"学分缺口摘要"| AI
+
+    CRAWL_CAT --> IMP
+    CRAWL_REV --> IMP
+    RULES_LIB --> IMP
+    CRAWL_CAT -.->|"质量统计"| QUAL
+    CRAWL_REV -.->|"覆盖率核验"| QUAL
+
+    IMP -->|"批量幂等写入"| PG
+    PLAN <-->|"FOR UPDATE OF p 事务读写"| PG
+    CAND -->|"班次 / 时段 / 评课 / 资格查询"| PG
+    AUDIT -->|"规则模板与已修课程读取"| PG
