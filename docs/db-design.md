@@ -1,10 +1,10 @@
 # B：数据库设计与约束论证
 
-基线：`37285211d00d236cebd21b74fb168c0281e2e406`，2026-12-14。任务卡 02、05。
+复核基线：`5ce1511e15f3cdb91ff94150ab125f44fc7efd84`。任务卡 02、05；原设计在 PR #10 合并，约束在 PR #11 合并。此后 001/002 未修改，003 仅增加查询索引，15 张表的 ER 图仍与当前结构一致。
 
 ## 1. 选型与范围
 
-实际 `001_initial.sql` 和 `docs/model-4-postgresql.md` 已采用 PostgreSQL（数组、JSONB、INT4RANGE、BIGSERIAL）；`architecture.md`、`team-plan.md` 仍保留 SQLite 旧口径。本交付以实际 DDL 为准，不能使用 SQLite 执行。A 合并前应统一两份规划文档。当前 `app/db.py` 已提供 PostgreSQL 连接与事务化迁移入口，仓库也已有查询、改课、导入及页面实现。B 的迁移复用现有入口。
+实际 `001_initial.sql` 和 `docs/model-4-postgresql.md` 已采用 PostgreSQL（数组、JSONB、INT4RANGE、BIGSERIAL）；`architecture.md`、`team-plan.md` 仍保留 SQLite 旧口径。本交付以实际 DDL 为准，不能使用 SQLite 执行。当前实现分层和接口参见 [分层架构](layered-architecture.md)及[接口清单](api-reference.md)，旧规划口径由 A 在总报告合稿时统一。`app/db.py` 提供 PostgreSQL 连接与事务化迁移入口，B 的迁移复用该入口。
 
 模型共 **15 张表（14 张业务/溯源表 + 1 张迁移表）**，不能沿用旧文档的“13 张表”计数。ER 源为 `er-diagram.mmd`，导出为同名 PNG/SVG。图中 `||` 表示恰好一个，`o|`/`|o` 表示可空的零或一个，`o{` 表示零到多个；字段只展示关键键和时间字段，完整定义以 DDL 为准。
 
@@ -38,7 +38,7 @@
 
 两项显式冗余：
 
-1. `weeks` 保存实际周集合，`week_range` 保存最小包络。002 强制后者等于 `[min(weeks), max(weeks)+1)`；单双周仍以 `weeks && weeks` 判断，不能仅以包络重叠判断冲突。
+1. `weeks` 保存实际周集合，`week_range` 保存最小包络。002 强制后者等于 `[min(weeks), max(weeks)+1)`。应用的 `conflict_service.check_meeting_overlap` 在 Python 中取实际周集合交集；SQL 验证样例使用数组 `&&` 运算符。二者都不能仅以包络重叠判断单双周冲突。
 2. 锁课新增 `semester`，依赖 `plan_id`，属于有意反规范化。触发器从计划派生，两个复合外键分别关联计划与班次，防止跨学期记录以及父表改学期造成失配。支持外键的三个 UNIQUE 是完整性需要，不替代 C 的索引调优。
 
 ## 4. 静态约束与业务状态
@@ -61,7 +61,7 @@
 
 ## 5. 迁移与兼容性
 
-按序执行 001、002；迁移入口应根据 `schema_migrations.filename` 跳过已执行文件。002 不包含 BEGIN/COMMIT，由 `app.db.run_migrations` 的事务统一执行；也可使用 `psql -X -v ON_ERROR_STOP=1 --single-transaction -f db/migrations/002_constraints.sql` 手动执行（先应用 001）。不要把文件逐语句自动提交。它不是可无限重复执行的初始化脚本，重复运行会报错并回滚。
+当前按序执行 001、002、003；迁移入口根据 `schema_migrations.filename` 跳过已执行文件。002 不包含 BEGIN/COMMIT，由 `app.db.run_migrations` 的事务统一执行；也可使用 `psql -X -v ON_ERROR_STOP=1 --single-transaction -f db/migrations/002_constraints.sql` 手动执行（先应用 001）。不要把文件逐语句自动提交。它不是可无限重复执行的初始化脚本，重复运行会报错并回滚。003 对 `section_meetings(section_id)` 增加普通 B-tree 索引，不增加实体、关系或业务唯一性约束；建索引期间会阻塞该表写入。
 
 空库可直接升级；旧库先给锁课回填计划学期，再添加 NOT NULL 与复合 FK，已有非法周次、跨学期锁课或错课程资格会使**整个迁移失败**，保留原数据和迁移版本。由数据负责人核对后修正，不能为通过迁移静默删除数据。
 
@@ -79,6 +79,8 @@ python -m pip install 'psycopg[binary]>=3.2,<4'
 python scripts/verify_b_constraints.py
 ```
 
-验证器每次创建随机 schema，先测空库，再测旧脏数据拒绝、修正后升级；最后仅清理本次创建的 schema。缺数据库时直接失败，不以 skip 冒充通过。SQL 文件本身包含成功样例、29 个预期失败断言（精确匹配 SQLSTATE），及第 8/9 周边界、半途失败回滚和成员级联删除检查；数据整体 ROLLBACK。也可在已初始化的专用空库使用 `psql -X -v ON_ERROR_STOP=1 -f tests/sql/test_constraints.sql`。
+验证器每次创建随机 schema，先测空库，再测旧脏数据拒绝、修正后升级；最后仅清理本次创建的 schema。缺数据库时直接失败，不以 skip 冒充通过。SQL 文件包含成功样例、29 个预期失败断言，及第 8/9 周边界、半途失败回滚和成员级联删除检查；数据整体 ROLLBACK。也可在已初始化的专用空库使用 `psql -X -v ON_ERROR_STOP=1 -f tests/sql/test_constraints.sql`。
+
+PR #17 已兼容 PostgreSQL 18 起 RESTRICT 外键违规的 SQLSTATE 变化：四项父表更新/删除断言接受 `23503` 或 `23001`，子表非法引用仍只接受 `23503`；唯一冲突为 `23505`，CHECK 违规为 `23514`。允许两个精确错误码不等于允许任意异常。本轮补充自动测试，验证错误码不符和意外成功都必须失败。注入 `23001` 仅验证判断逻辑，不代表实际运行过 PostgreSQL 18/19。
 
 实际环境、命令、结果和限制详见 `b-verification.md`。
