@@ -1,0 +1,169 @@
+{
+  "$schema": "../../../schema/rule-profile.schema.json",
+  "schema_version": "1.0",
+  "extends": [
+    "ustc/shared/grad-public-base"
+  ],
+  "meta": {
+    "id": "ustc/grad/0702/070200-physics-2025",
+    "school": "USTC",
+    "degree_level": "master_acad",
+    "college": "物理学院",
+    "category_code": "0702",
+    "major_code": "070200",
+    "major_name": "物理学",
+    "title": "物理学院 · 物理学学术型硕士（070200，2025版）",
+    "cohort_years": [2025, 2026],
+    "is_abstract": false,
+    "notes": [
+      "覆盖物理学系、近代物理系、光学与光学工程系等物理学院一级学科通用课程池。",
+      "课程号与学分已对照 2026 秋季教务处真实开课清单核验。"
+    ],
+    "source": {
+      "doc_title": "中国科学技术大学物理学院物理学（070200）学术型硕士培养方案（2025版）",
+      "doc_url": "https://catalog.ustc.edu.cn/",
+      "verified_at": "2026-12-21",
+      "contributors": ["SA26218210"]
+    }
+  },
+  "pools": {
+    "public_fixed": {
+      "label": "公共必修课（理学硕士思政）",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "MARX6102U", "name": "新时代中国特色社会主义理论与实践", "credits": 2.0, "hours": "40" }
+        ]
+      }
+    },
+    "domain_foundation": {
+      "label": "物理学（070200）研究生专业基础课",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "PHYS5001P", "name": "高等量子力学", "credits": 4.0, "hours": "80", "note": "物理学核心基础" },
+          { "code": "PHYS5003P", "name": "量子场论", "credits": 4.0, "hours": "80" },
+          { "code": "PHYS5004P", "name": "物理学中的群论", "credits": 4.0, "hours": "80" },
+          { "code": "PHYS5005P", "name": "高等统计物理", "credits": 4.0, "hours": "80" },
+          { "code": "PHYS6003P", "name": "现代数学物理方法", "credits": 4.0, "hours": "80" },
+          { "code": "PHYS6151P", "name": "高等电动力学", "credits": 4.0, "hours": "80" }
+        ]
+      }
+    },
+    "domain_elective": {
+      "label": "物理学（070200）专业选修与实验方法课",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "PHYS5051P", "name": "粒子探测技术", "credits": 4.0, "hours": "80" },
+          { "code": "PHYS5052P", "name": "核与粒子物理实验方法", "credits": 4.0, "hours": "80" },
+          { "code": "PHYS5202P", "name": "凝聚态物理前沿", "credits": 4.0, "hours": "80" },
+          { "code": "PHYS5251P", "name": "量子信息导论", "credits": 4.0, "hours": "80" },
+          { "code": "PHYS5252P", "name": "非线性光学", "credits": 4.0, "hours": "80" },
+          { "code": "PHYS5257P", "name": "量子信息技术", "credits": 4.0, "hours": "80" },
+          { "code": "PHYS6004P", "name": "粒子物理", "credits": 4.0, "hours": "80" },
+          { "code": "PHYS6053P", "name": "粒子物理导论", "credits": 4.0, "hours": "80" },
+          { "code": "PHYS6101P", "name": "高等原子分子物理学", "credits": 4.0, "hours": "80" },
+          { "code": "PHYS6202P", "name": "固体物理实验方法(I)", "credits": 4.0, "hours": "80" },
+          { "code": "PHYS6253P", "name": "傅里叶光学", "credits": 3.0, "hours": "60" },
+          { "code": "PHYS6254P", "name": "激光光谱", "credits": 3.0, "hours": "60" }
+        ]
+      }
+    },
+    "milestones": {
+      "label": "学术培养必修环节（5 学分）",
+      "selector": {
+        "type": "milestone_list",
+        "items": [
+          { "code": "PHYS6901M", "name": "物理前沿专题讨论班", "credits": 2.0 },
+          { "code": "MACA6201M", "name": "学位论文开题", "credits": 1.0 },
+          { "code": "MACA6301M", "name": "学位论文中期考核", "credits": 1.0 },
+          { "code": "MACA6101M", "name": "学术报告", "credits": 1.0, "min_events": 10 }
+        ]
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "phys-quantum-required",
+      "type": "require_all",
+      "label": "高等量子力学必修（4 学分）",
+      "codes": ["PHYS5001P"]
+    },
+    {
+      "id": "foundation-min",
+      "type": "threshold",
+      "label": "物理学专业基础课不少于 12 学分",
+      "pools": ["domain_foundation"],
+      "metric": "credits",
+      "min": 12.0
+    },
+    {
+      "id": "pro-combined-min",
+      "type": "threshold",
+      "label": "专业基础 + 专业选修合计不少于 20 学分",
+      "pools": ["domain_foundation", "domain_elective"],
+      "metric": "credits",
+      "min": 20.0
+    },
+    {
+      "id": "course-total-min",
+      "type": "threshold",
+      "label": "课程学习总学分不少于 25 学分",
+      "pools": [
+        "public_fixed",
+        "public_politics_opt",
+        "public_english_opt",
+        "domain_foundation",
+        "domain_elective",
+        "course_total_extra"
+      ],
+      "metric": "credits",
+      "min": 25.0
+    },
+    {
+      "id": "milestones-min",
+      "type": "threshold",
+      "label": "学术必修环节须修满 5 学分",
+      "pools": ["milestones"],
+      "metric": "credits",
+      "min": 5.0
+    },
+    {
+      "id": "grand-total-min",
+      "type": "threshold",
+      "label": "学位申请总学分不少于 30 学分",
+      "pools": [
+        "public_fixed",
+        "public_politics_opt",
+        "public_english_opt",
+        "domain_foundation",
+        "domain_elective",
+        "course_total_extra",
+        "milestones"
+      ],
+      "metric": "credits",
+      "min": 30.0
+    },
+    {
+      "id": "grade-policy-physics",
+      "type": "grade_policy",
+      "label": "专业基础课加权平均成绩 >= 75 分，单科 >= 60 分",
+      "weighted_avg_pools": ["domain_foundation"],
+      "min_weighted_avg": 75,
+      "min_course_score": 60
+    }
+  ],
+  "rule_overrides": [
+    {
+      "id": "pub-fixed",
+      "label": "理学硕士思政必修课（新时代中国特色社会主义理论与实践）"
+    },
+    {
+      "id": "cross-major-transfer",
+      "metric": "courses",
+      "max": 2,
+      "label": "跨院系选修研究生课程最多认证 2 门计入物理专业选修"
+    }
+  ]
+}

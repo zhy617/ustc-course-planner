@@ -1,0 +1,127 @@
+{
+  "$schema": "../../../schema/rule-profile.schema.json",
+  "schema_version": "1.0",
+  "extends": [
+    "ustc/shared/undergrad-public-base"
+  ],
+  "meta": {
+    "id": "ustc/undergrad/phys/070201-physics-2024",
+    "school": "USTC",
+    "degree_level": "undergrad",
+    "college": "物理学院",
+    "major_code": "070201",
+    "major_name": "物理学",
+    "title": "物理学院 · 物理学本科培养方案（2024级）",
+    "cohort_years": [2024, 2025],
+    "is_abstract": false,
+    "notes": [
+      "继承全校本科公共基线 ustc/shared/undergrad-public-base，覆盖普通物理与四大力学核心主干。",
+      "课程号已对照 2026 秋季物理学院真实开课数据核验，支持 A/H 班替代 B 班。"
+    ],
+    "source": {
+      "doc_title": "中国科学技术大学物理学院物理学本科培养方案（2024级）",
+      "doc_url": "https://catalog.ustc.edu.cn/",
+      "verified_at": "2026-12-21",
+      "contributors": ["SA26218210"]
+    }
+  },
+  "pools": {
+    "math_foundation": {
+      "label": "数学基础必修课",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "MATH1006", "name": "数学分析(B1)", "credits": 6.0 },
+          { "code": "MATH1008", "name": "数学分析(B3)", "credits": 4.0 },
+          { "code": "MATH1009", "name": "线性代数(B1)", "credits": 4.0 },
+          { "code": "001505", "name": "复变函数A", "credits": 3.0 }
+        ]
+      }
+    },
+    "major_core": {
+      "label": "普通物理与四大力学核心必修课",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "PHYS1001A", "name": "力学A", "credits": 4.0 },
+          { "code": "PHYS1002A", "name": "热学A", "credits": 3.0 },
+          { "code": "022392", "name": "理论力学A", "credits": 4.0 },
+          { "code": "022057", "name": "电动力学", "credits": 4.0 },
+          { "code": "022148", "name": "量子力学A", "credits": 6.0 },
+          { "code": "022062", "name": "热力学与统计物理A", "credits": 4.0 }
+        ]
+      }
+    },
+    "major_elective": {
+      "label": "物理学专业选修课",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "022012", "name": "计算物理A", "credits": 3.0 },
+          { "code": "022118", "name": "固体物理B", "credits": 3.0 },
+          { "code": "BIO4501", "name": "生物物理I", "credits": 2.0 },
+          { "code": "203006", "name": "生物物理II", "credits": 2.0 },
+          { "code": "PHYS5001P", "name": "高等量子力学", "credits": 4.0, "note": "本科高年级本研贯通选修" },
+          { "code": "PHYS5251P", "name": "量子信息导论", "credits": 4.0, "note": "本科高年级本研贯通选修" }
+        ]
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "phys-math-required",
+      "type": "require_all",
+      "label": "物理类数学基础课全部必修",
+      "pool": "math_foundation"
+    },
+    {
+      "id": "phys-core-required",
+      "type": "require_all",
+      "label": "普通物理与四大力学核心课全部必修",
+      "pool": "major_core"
+    },
+    {
+      "id": "phys-elective-min",
+      "type": "threshold",
+      "label": "物理学专业选修课不少于 9 学分",
+      "pools": ["major_elective"],
+      "metric": "credits",
+      "min": 9.0
+    },
+    {
+      "id": "phys-pro-total-min",
+      "type": "threshold",
+      "label": "物理核心 + 专业选修合计不少于 34 学分",
+      "pools": ["major_core", "major_elective"],
+      "metric": "credits",
+      "min": 34.0
+    }
+  ],
+  "substitutions": [
+    {
+      "higher": ["MATH1001"],
+      "satisfies": "MATH1006",
+      "note": "数学分析(A1) 可替代数学分析(B1)"
+    },
+    {
+      "higher": ["PHYS1001H", "PHYS1001AL"],
+      "satisfies": "PHYS1001A",
+      "note": "力学(H) / 力学A(L) 可替代力学A"
+    },
+    {
+      "higher": ["022392"],
+      "satisfies": "022056",
+      "note": "理论力学A 可替代理论力学B"
+    },
+    {
+      "higher": ["022148"],
+      "satisfies": "022059",
+      "note": "量子力学A 可替代量子力学B"
+    },
+    {
+      "higher": ["022062"],
+      "satisfies": "022063",
+      "note": "热力学与统计物理A 可替代热力学与统计物理B"
+    }
+  ]
+}

@@ -1,0 +1,132 @@
+{
+  "$schema": "../../schema/rule-profile.schema.json",
+  "schema_version": "1.0",
+  "meta": {
+    "id": "ustc/shared/undergrad-public-base",
+    "school": "USTC",
+    "degree_level": "undergrad",
+    "college": "全校本科生公共基线",
+    "title": "中科大本科生公共通识与思政外语通用基线",
+    "cohort_years": [2023, 2024, 2025, 2026],
+    "is_abstract": true,
+    "notes": [
+      "供全校各学院本科培养方案通过 extends 继承复用，覆盖思政、大学英语、核心通识、体育与研讨课基线。",
+      "课程号与课程类别已对照 2026 秋季教务处真实开课快照（catalog.ustc.edu.cn）核验。"
+    ],
+    "source": {
+      "doc_title": "中国科学技术大学本科生公共课程与通识教育通用要求（参考 2024 级培养方案）",
+      "doc_url": "https://catalog.ustc.edu.cn/",
+      "verified_at": "2026-12-21",
+      "contributors": ["SA26218210"]
+    }
+  },
+  "pools": {
+    "public_politics": {
+      "label": "本科思想政治理论必修课",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "MARX1011", "name": "马克思主义基本原理", "credits": 2.5 },
+          { "code": "MARX1014", "name": "习近平新时代中国特色社会主义思想概论", "credits": 3.0 },
+          { "code": "MARX1005", "name": "思想政治理论课实践", "credits": 2.0 },
+          { "code": "MARX1006", "name": "形势与政策(讲座)", "credits": 2.0 }
+        ]
+      }
+    },
+    "public_english": {
+      "label": "本科外语公共必修与进阶课",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "FL1001", "name": "基础英语I", "credits": 3.0 },
+          { "code": "FL1003", "name": "英语交流I", "credits": 2.0 },
+          { "code": "FL1005", "name": "英语读写I", "credits": 2.0 },
+          { "code": "FL1100", "name": "大学英语", "credits": 4.0 },
+          { "code": "FL1012", "name": "大学综合英语（免修）", "credits": 2.0 }
+        ]
+      }
+    },
+    "public_seminar": {
+      "label": "科学与社会研讨课及劳动教育",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "FS1001", "name": "“科学与社会”研讨课", "credits": 1.0 },
+          { "code": "EDUS1001", "name": "劳动教育", "credits": 1.0 }
+        ]
+      }
+    },
+    "public_general_core": {
+      "label": "核心通识课程",
+      "selector": {
+        "type": "dept_filter",
+        "course_categories": ["核心通识"],
+        "education": "undergrad"
+      }
+    },
+    "public_pe": {
+      "label": "体育选项课",
+      "selector": {
+        "type": "dept_filter",
+        "course_categories": ["体育选项"],
+        "education": "undergrad"
+      }
+    },
+    "public_skill_ext": {
+      "label": "素能拓展与英语拓展课程",
+      "selector": {
+        "type": "dept_filter",
+        "course_categories": ["素能拓展课程", "英语拓展课程"],
+        "education": "undergrad"
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "ug-politics-all",
+      "type": "require_all",
+      "label": "思想政治理论必修课须全部修读",
+      "pool": "public_politics"
+    },
+    {
+      "id": "ug-seminar-all",
+      "type": "require_all",
+      "label": "“科学与社会”研讨课与劳动教育必修",
+      "pool": "public_seminar"
+    },
+    {
+      "id": "ug-english-min",
+      "type": "threshold",
+      "label": "大学英语类课程不少于 4 学分",
+      "pools": ["public_english"],
+      "metric": "credits",
+      "min": 4.0
+    },
+    {
+      "id": "ug-gen-core-min",
+      "type": "threshold",
+      "label": "核心通识课程不少于 10 学分",
+      "pools": ["public_general_core"],
+      "metric": "credits",
+      "min": 10.0
+    },
+    {
+      "id": "ug-pe-min",
+      "type": "threshold",
+      "label": "体育选项课至少修读 4 门（4 学分）",
+      "pools": ["public_pe"],
+      "metric": "courses",
+      "min": 4
+    },
+    {
+      "id": "ug-skill-cap",
+      "type": "cap_transfer",
+      "label": "素能拓展与英语拓展课最多认定 4 学分计入自由选修",
+      "source_pool": "public_skill_ext",
+      "target_pool": "free_elective",
+      "metric": "credits",
+      "max": 4.0,
+      "requires_approval": false
+    }
+  ]
+}

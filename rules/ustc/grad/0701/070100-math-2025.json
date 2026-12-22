@@ -1,0 +1,164 @@
+{
+  "$schema": "../../../schema/rule-profile.schema.json",
+  "schema_version": "1.0",
+  "extends": [
+    "ustc/shared/grad-public-base"
+  ],
+  "meta": {
+    "id": "ustc/grad/0701/070100-math-2025",
+    "school": "USTC",
+    "degree_level": "master_acad",
+    "college": "数学科学学院",
+    "category_code": "0701",
+    "major_code": "070100",
+    "major_name": "数学",
+    "title": "数学科学学院 · 数学学术型硕士（070100，2025版）",
+    "cohort_years": [2025, 2026],
+    "is_abstract": false,
+    "notes": [
+      "理学学术型硕士公共必修课不包含工程伦理，通过覆盖 public_fixed 池仅保留思政必修。",
+      "课程列表基于 2026 秋季数学科学学院真实研究生开课数据整理。"
+    ],
+    "source": {
+      "doc_title": "中国科学技术大学数学科学学院数学（070100）学术型硕士培养方案（2025版）",
+      "doc_url": "https://catalog.ustc.edu.cn/",
+      "verified_at": "2026-12-21",
+      "contributors": ["SA26218210"]
+    }
+  },
+  "pools": {
+    "public_fixed": {
+      "label": "公共必修课（理学硕士思政）",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "MARX6102U", "name": "新时代中国特色社会主义理论与实践", "credits": 2.0, "hours": "40" }
+        ]
+      }
+    },
+    "domain_foundation": {
+      "label": "数学（070100）核心专业基础课",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "MATH5001P", "name": "高等实分析", "credits": 4.0, "hours": "80" },
+          { "code": "MATH5003P", "name": "微分流形", "credits": 4.0, "hours": "80" },
+          { "code": "MATH5004P", "name": "代数拓扑", "credits": 4.0, "hours": "80" },
+          { "code": "MATH5005P", "name": "有限元方法", "credits": 4.0, "hours": "80" },
+          { "code": "MATH5006P", "name": "图论", "credits": 4.0, "hours": "80" },
+          { "code": "MATH5007P", "name": "高等概率论", "credits": 4.0, "hours": "80" },
+          { "code": "MATH5010P", "name": "偏微分方程数值解", "credits": 4.0, "hours": "80" },
+          { "code": "MATH5011P", "name": "交换代数", "credits": 4.0, "hours": "80" },
+          { "code": "MATH5016P", "name": "代数几何初步", "credits": 4.0, "hours": "80" }
+        ]
+      }
+    },
+    "domain_elective": {
+      "label": "数学（070100）专业选修与前沿专题课",
+      "selector": {
+        "type": "course_list",
+        "courses": [
+          { "code": "MATH5019P", "name": "计算机辅助几何设计", "credits": 4.0, "hours": "80" },
+          { "code": "MATH5021P", "name": "代数学（I）", "credits": 2.0, "hours": "40" },
+          { "code": "MATH5022P", "name": "代数学（II）", "credits": 2.0, "hours": "40" },
+          { "code": "MATH6105P", "name": "复几何", "credits": 4.0, "hours": "80" },
+          { "code": "MATH6107P", "name": "线性椭圆方程", "credits": 4.0, "hours": "80" },
+          { "code": "MATH6113P", "name": "高等复分析", "credits": 4.0, "hours": "80" },
+          { "code": "MATH6404P", "name": "无限维李代数", "credits": 4.0, "hours": "80" },
+          { "code": "MATH6413P", "name": "遍历理论与组合数论", "credits": 4.0, "hours": "80" },
+          { "code": "MATH6424P", "name": "鞅论与随机积分", "credits": 4.0, "hours": "80" },
+          { "code": "MATH6431P", "name": "几何深度学习", "credits": 4.0, "hours": "80" }
+        ]
+      }
+    },
+    "milestones": {
+      "label": "学术培养必修环节（5 学分）",
+      "selector": {
+        "type": "milestone_list",
+        "items": [
+          { "code": "MATH6901M", "name": "数学研究讨论班", "credits": 2.0 },
+          { "code": "MACA6201M", "name": "学位论文开题", "credits": 1.0 },
+          { "code": "MACA6301M", "name": "学位论文中期考核", "credits": 1.0 },
+          { "code": "MACA6101M", "name": "学术报告", "credits": 1.0, "min_events": 10 }
+        ]
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "foundation-min",
+      "type": "threshold",
+      "label": "数学核心专业基础课不少于 12 学分（至少 3 门）",
+      "pools": ["domain_foundation"],
+      "metric": "credits",
+      "min": 12.0
+    },
+    {
+      "id": "pro-combined-min",
+      "type": "threshold",
+      "label": "专业基础 + 专业选修合计不少于 20 学分",
+      "pools": ["domain_foundation", "domain_elective"],
+      "metric": "credits",
+      "min": 20.0
+    },
+    {
+      "id": "course-total-min",
+      "type": "threshold",
+      "label": "课程学习总学分不少于 25 学分",
+      "pools": [
+        "public_fixed",
+        "public_politics_opt",
+        "public_english_opt",
+        "domain_foundation",
+        "domain_elective",
+        "course_total_extra"
+      ],
+      "metric": "credits",
+      "min": 25.0
+    },
+    {
+      "id": "milestones-min",
+      "type": "threshold",
+      "label": "学术必修环节须修满 5 学分",
+      "pools": ["milestones"],
+      "metric": "credits",
+      "min": 5.0
+    },
+    {
+      "id": "grand-total-min",
+      "type": "threshold",
+      "label": "学位申请总学分不少于 30 学分",
+      "pools": [
+        "public_fixed",
+        "public_politics_opt",
+        "public_english_opt",
+        "domain_foundation",
+        "domain_elective",
+        "course_total_extra",
+        "milestones"
+      ],
+      "metric": "credits",
+      "min": 30.0
+    },
+    {
+      "id": "grade-policy-math",
+      "type": "grade_policy",
+      "label": "数学专业基础课加权平均成绩 >= 75 分，单科 >= 60 分",
+      "weighted_avg_pools": ["domain_foundation"],
+      "min_weighted_avg": 75,
+      "min_course_score": 60
+    }
+  ],
+  "rule_overrides": [
+    {
+      "id": "pub-fixed",
+      "label": "理学硕士思政必修课（新时代中国特色社会主义理论与实践）"
+    },
+    {
+      "id": "cross-major-transfer",
+      "metric": "courses",
+      "max": 2,
+      "label": "外专业研究生课程最多认证 2 门计入数学专业选修"
+    }
+  ]
+}
