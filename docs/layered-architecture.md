@@ -4,7 +4,7 @@
 
 ![浏览器发出 HTTP 请求，经应用服务层和数据访问层访问 PostgreSQL，结果沿反方向返回。](layered-architecture.svg)
 
-[打开矢量图](layered-architecture.svg) · [查看数据库实体关系](er-diagram.svg)
+[打开矢量图](layered-architecture.svg) · [查看 Mermaid 源码](layered-architecture.mmd) · [查看数据库实体关系](er-diagram.svg)
 
 | 层 | 职责与实现位置 | 边界 |
 | --- | --- | --- |

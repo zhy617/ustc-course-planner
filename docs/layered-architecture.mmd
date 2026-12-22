@@ -1,0 +1,46 @@
+---
+config:
+  theme: neutral
+---
+flowchart TB
+    subgraph L1["第 1 层 · 前端展示与交互层（Browser / Jinja2 + Native JS/CSS）"]
+        TPL["服务端模板<br/>plan_detail.html / advisor.html / setup_hint.html"]
+        JS["客户端交互脚本<br/>app/static/js/planner.js<br/>即时筛选 / 周课表渲染 / Fetch JSON / 便携档案导出"]
+    end
+
+    subgraph L2["第 2 层 · 应用与业务服务层（Flask Views + Domain Services）"]
+        VIEWS["HTTP 路由与 CLI 入口<br/>app/views.py (21 JSON API + 6 页面) / app/__init__.py"]
+        SVC_PLAN["计划事务服务<br/>plan_service.py<br/>显式 ACID 边界与异常回滚"]
+        SVC_BIZ["核心领域计算<br/>candidate_service.py / conflict_service.py<br/>rule_audit_service.py / ai_advisor_service.py"]
+        SVC_IMP["契约校验与导入服务<br/>importers.py + Model 1/2/3/5 Validators"]
+    end
+
+    subgraph L3["第 3 层 · 数据访问与连接管理层（PostgreSQL Repository + psycopg 3）"]
+        DBMOD["连接与事务上下文<br/>app/db.py<br/>connect_db / transaction() / run_migrations()"]
+        REPOS["纯 SQL 仓储层<br/>plan_repo.py / catalog_repo.py / rule_repo.py<br/>参数化查询 / FOR UPDATE OF p 行锁"]
+    end
+
+    subgraph L4["第 4 层 · PostgreSQL 持久化与优化层（PostgreSQL 16+）"]
+        DDL["编号迁移与约束<br/>001_initial.sql (15表) / 002_constraints.sql (CHECK+FK+触发器)"]
+        IDX["多类型索引加速<br/>003_indexes.sql<br/>B-Tree 复合索引 / GIN(SMALLINT[], pg_trgm) / GiST(INT4RANGE)"]
+        DATA[("关系数据 + 半结构化扩展<br/>JSONB (规则/评课/微调) / INT4RANGE / SMALLINT[] / TEXT[]")]
+    end
+
+    TPL <--> JS
+    JS -->|"HTTP GET / POST JSON"| VIEWS
+    VIEWS -->|"HTML / JSON 响应（含 rolled_back 提示）"| JS
+
+    VIEWS --> SVC_PLAN
+    VIEWS --> SVC_BIZ
+    VIEWS --> SVC_IMP
+
+    SVC_PLAN --> DBMOD
+    SVC_PLAN --> REPOS
+    SVC_BIZ --> REPOS
+    SVC_IMP --> DBMOD
+    SVC_IMP --> REPOS
+
+    DBMOD --> DDL
+    REPOS -->|"参数化 SQL + 显式 BEGIN/COMMIT/ROLLBACK"| DATA
+    DDL --- IDX
+    IDX --- DATA
