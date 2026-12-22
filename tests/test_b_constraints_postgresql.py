@@ -57,6 +57,37 @@ def test_later_migration_failure_rolls_back_entire_batch(b_conn, tmp_path):
     assert b_conn.execute("SELECT to_regprocedure('valid_schedule_weeks(smallint[],int4range)') AS value").fetchone()["value"] is None
 
 
+@pytest.mark.parametrize(
+    "actual, expected, accepted",
+    [
+        ("23503", "23503|23001", True),
+        ("23001", "23503|23001", True),
+        ("23505", "23503|23001", False),
+        (None, "23503|23001", False),
+        ("23001", "23503", False),
+        ("23503", "23503", True),
+    ],
+    ids=["old-restrict", "new-restrict", "wrong-error", "unexpected-success", "strict-child-fk", "child-fk"],
+)
+def test_sql_counterexample_checker_rejects_false_positives(b_conn, actual, expected, accepted):
+    """Exercise the shipped SQL helper, including newer-server error codes on PG 17."""
+    script = (ROOT / "tests/sql/test_constraints.sql").read_text(encoding="utf-8")
+    helper = script.split("CREATE FUNCTION pg_temp.expect_error", 1)[1].split("$$;", 1)[0]
+    with b_conn.transaction():
+        b_conn.execute("CREATE FUNCTION pg_temp.expect_error" + helper + "$$;")
+        statement = "SELECT 1" if actual is None else (
+            "DO $probe$ BEGIN RAISE EXCEPTION 'injected probe' USING ERRCODE = '"
+            + actual + "'; END $probe$;"
+        )
+        if accepted:
+            b_conn.execute("SELECT pg_temp.expect_error(%s, %s, %s)", ("probe", statement, expected))
+        else:
+            message = "unexpectedly accepted" if actual is None else "wanted .* got"
+            with pytest.raises(psycopg.errors.RaiseException, match=message):
+                with b_conn.transaction():
+                    b_conn.execute("SELECT pg_temp.expect_error(%s, %s, %s)", ("probe", statement, expected))
+
+
 @pytest.mark.parametrize("kind", ["week", "semester", "eligibility"])
 def test_dirty_upgrade_is_atomic_and_retryable(b_conn, tmp_path, kind):
     shutil.copy2(MIGRATIONS / "001_initial.sql", tmp_path / "001_initial.sql")

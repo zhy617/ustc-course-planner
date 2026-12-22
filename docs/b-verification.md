@@ -1,6 +1,6 @@
 # B 上传前验证记录
 
-> 本页保留 12/14 历史结果；最新合并基线的 12/17 复测见文末。历史段落中的“未提交”不代表当前状态。
+> 本页保留历史结果；最新收尾复测见文末。历史段落中的“未提交”不代表当前状态。
 
 日期：2026-12-14（Asia/Shanghai）。基线：`37285211d00d236cebd21b74fb168c0281e2e406`。
 
@@ -71,3 +71,22 @@ $env:DEEPSEEK_API_KEY=' '
 较 12/14 的 44 项，新增覆盖来自 C 的三项查询/工作台测试和两个参数化并发分支。本轮未新增测试。B 成功迁移期望已包括 003，失败迁移整体回滚断言保留。
 
 本轮完成 C 索引与查询结构/语义复核，详见 [b-review-c.md](b-review-c.md)。官方快照接口返回 HTTP 401，未独立重跑 C 原性能基准。真实双窗口、真实教务数据升级及 D 独立验收仍未完成，不因 49 项通过而标为完成。
+
+## 2026-12-22：最终数据库收尾复测
+
+应用基线 `5ce1511e15f3cdb91ff94150ab125f44fc7efd84`。本分支增加 6 个 expect_error 判错用例；生产应用、迁移 SQL 不变。环境为 Windows、Python 3.12.10、PostgreSQL 17.7，requirements.txt 固定依赖，专用本机库。
+
+```powershell
+$env:DATABASE_URL='postgresql://postgres@127.0.0.1:55439/postgres'
+$env:DEEPSEEK_API_KEY=' '
+& work/py312/python.exe -m pytest work/publish-repo/tests -q -p no:cacheprovider
+& work/py312/python.exe work/publish-repo/scripts/verify_b_constraints.py
+```
+
+| 检查 | 结果 | 日志 |
+|---|---|---|
+| 12/21 原基线全量 | 55 passed in 24.32s | [pytest-baseline-final.txt](b-evidence/pytest-baseline-final.txt) |
+| 12/22 新增用例后全量 | 61 passed in 20.19s，0 failed，0 skipped | [pytest-final.txt](b-evidence/pytest-final.txt) |
+| 12/22 独立约束验证 | ALL B CONSTRAINT CHECKS PASSED | [constraints-final.txt](b-evidence/constraints-final.txt) |
+
+中间一次因临时数据库未运行而产生 12 skipped，独立验证器同时连接失败；没有计为通过。启动专用库后重跑得到上表结果。新版 SQLSTATE 注入用例不能代替实际 PG18/19 的版本验收。D 待审分支和真实教务快照未纳入本次代码基线；其完整数据库验收仍待团队补充。
