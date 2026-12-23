@@ -1,6 +1,6 @@
-# 从 v0.1.0 升级到当前主线
+# 从 v0.1.0 升级到 v0.2.0
 
-适用于已经用 PostgreSQL 保存计划、锁课或自定义规则的用户。`v0.2.0` 仍在准备中，以下步骤针对[更新记录](../CHANGELOG.md)列出的主线改动。首次体验请看 [README](../README.md#start)。
+适用于已经用 PostgreSQL 保存计划、锁课或自定义规则的用户。版本差异见[更新记录](../CHANGELOG.md)。首次体验请看 [README](../README.md#start)。
 
 **本次无需重建数据库。** 与 `v0.1.0` 相比，编号迁移仍是 001–003。新增的培养方案通过 `sync-rules` 写入。只更新代码，数据库的可选方案列表不会自动补齐。
 
@@ -19,11 +19,16 @@ pg_restore --list ../planner-before-upgrade.dump
 
 ## 2. 更新代码和规则
 
-从干净工作区切到目标版本。下面以跟踪远端 `main` 的本地分支为例。若有本地修改或无法快进，先处理分支差异。激活原虚拟环境，确认 `DATABASE_URL` 仍指向目标库。
+先在 [Releases](https://github.com/zhy617/ustc-course-planner/releases) 确认 `v0.2.0` 已发布。以下命令假设工作区干净，`origin` 指向本仓库。获取标签并切换到固定版本，不会更新本地 `main`。若标签不存在或切换失败，请停止升级。
 
 ```sh
-git switch main
-git pull --ff-only origin main
+git fetch origin tag v0.2.0
+git switch --detach v0.2.0
+```
+
+已下载该版本源码包的用户可跳过 Git 命令，在解压后的项目根目录恢复本地配置。激活虚拟环境，确认 `DATABASE_URL` 仍指向目标库。
+
+```sh
 python -m pip install -r requirements.txt
 python scripts/validate_rules.py
 python -m flask --app app init-db
@@ -46,7 +51,7 @@ python -m flask --app app sync-rules
 | [健康检查](http://127.0.0.1:5000/api/health) | HTTP 200，返回 PostgreSQL 版本 |
 | [可选方案](http://127.0.0.1:5000/api/rules) | 仅含仓库默认模板时，CLI 同步 12 份，接口返回 9 份可选方案。另 3 份是继承基线 |
 | 原有计划 | 用原地址打开，成员、锁定班次和已修记录与备份前一致。核对学分缺口和自定义门槛 |
-| 顾问 | 不勾选云端选项，按当前列表分析。分析后锁定班次保持不变 |
+| 顾问 | 不勾选云端选项，按当前列表分析。可查看已确认、待核实、已排除三组，分析后锁定班次保持不变 |
 
 ## 需要回退时
 

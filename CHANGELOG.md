@@ -1,13 +1,14 @@
 # 更新记录
 
-## v0.2.0 · 待发布
+## v0.2.0 · 共同选课与分组建议
 
 以下内容相对 [v0.1.0](https://github.com/zhy617/ustc-course-planner/releases/tag/v0.1.0) 整理。已有数据库请先阅读[升级指南](docs/upgrade.md)，同步培养方案时保留原计划。
 
 ### 选课工作台
 
 - 修正共同选课的冲突和资格提示，以及修改学分门槛后的重新计算。[#18](https://github.com/zhy617/ustc-course-planner/pull/18)
-- 在工作台内按当前候选比较可补学分和评课，支持可选的 DeepSeek 解读。云端不可用或建议无效时回退到本地分析。[#19](https://github.com/zhy617/ustc-course-planner/pull/19)
+- 在工作台内按当前候选比较可补学分和评课，可选用 DeepSeek 对已确认班次排序。云端不可用或排序无效时回退到本地分析。[#19](https://github.com/zhy617/ustc-course-planner/pull/19)
+- 顾问将班次分为已确认、待核实和已排除三组，逐项显示依据。优先推荐只从已确认组中选取，最多三项。接口新增 `response.groups`，已有调用方可继续使用 `response.recommendations`。[#28](https://github.com/zhy617/ustc-course-planner/pull/28)
 
 ### 规则与数据
 

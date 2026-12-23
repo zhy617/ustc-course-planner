@@ -23,7 +23,7 @@
 <a id="start"></a>
 ## 本地启动
 
-以下步骤对应 `main`。已发布版本见 [Releases](https://github.com/zhy617/ustc-course-planner/releases)，版本差异见[更新记录](CHANGELOG.md)。**已有 v0.1.0 数据请直接走[升级流程](docs/upgrade.md)。**
+以下步骤默认使用 `main`。如需固定到 v0.2.0，请确认该版本已发布，再进入克隆的仓库执行 `git switch --detach v0.2.0`。已发布版本见 [Releases](https://github.com/zhy617/ustc-course-planner/releases)，版本差异见[更新记录](CHANGELOG.md)。**已有 v0.1.0 数据请直接走[升级流程](docs/upgrade.md)。**
 
 ### 1. 安装依赖
 
@@ -112,9 +112,18 @@ python -m flask --app app import-reviews data/reviews-2026-fall.json
 
 在全部课程页打开「AI 选课顾问」，选择「优先补学分」或「优先看评课」，点击「分析当前班次」。面板默认在本地按当前列表排序，无需密钥。
 
-需要云端解读时，在本地 `.env` 设置 `DEEPSEEK_API_KEY` 并重启 Flask。可选的 `DEEPSEEK_MODEL` 和 `DEEPSEEK_BASE_URL` 见[配置样例](.env.example)。勾选「使用 DeepSeek 回答问题」前请征得成员同意。云端请求会发送问题、成员课表、学分缺口及候选和评课摘要，解析规则时还可能发送输入原文。请勿提交密钥或输入敏感信息。
+在刚初始化的[全部课程页](http://127.0.0.1:5000/plans/demo-plan?course=ALL)分析 10 个演示班次，可以看到 **3 个已确认、5 个待核实、2 个已排除**。点分组按钮查看依据。顾问只从已确认组推荐最多 3 个班次。缺少上课时段或资格依据时会提示核实，已知冲突或禁报的班次仍会排除。
 
-直接调用顾问接口且服务端已有密钥时，可传 `local_only: true` 强制本地分析。云端请求失败或建议包含不可选班次时会回退，调用方可检查 `response.mode` 和 `response.error`。建议不会自动加入课表。
+<details>
+<summary>查看演示计划的分组结果</summary>
+
+![顾问按当前课表分组显示已确认、待核实和已排除班次](docs/screenshots/advisor.png)
+
+</details>
+
+需要云端排序时，在本地 `.env` 设置 `DEEPSEEK_API_KEY` 并重启 Flask。可选的 `DEEPSEEK_MODEL` 和 `DEEPSEEK_BASE_URL` 见[配置样例](.env.example)。勾选「让 DeepSeek 按我的偏好排序」前请征得成员同意。云端请求会发送问题、成员课表、学分缺口及候选和评课摘要，解析规则时还可能发送输入原文。请勿提交密钥或输入敏感信息。
+
+直接调用顾问接口且服务端已有密钥时，可传 `local_only: true` 强制本地分析。云端请求失败或建议包含不可选班次时会回退，调用方可检查 `response.mode` 和 `response.error`。云端排序不会改变分组，建议不会自动加入课表。
 
 <a id="design"></a>
 ## 架构与接口
