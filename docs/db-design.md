@@ -4,7 +4,7 @@
 
 ## 1. 选型与范围
 
-实际 `001_initial.sql` 和 `docs/model-4-postgresql.md` 已采用 PostgreSQL（数组、JSONB、INT4RANGE、BIGSERIAL）；`architecture.md`、`team-plan.md` 仍保留 SQLite 旧口径。本交付以实际 DDL 为准，不能使用 SQLite 执行。当前实现分层和接口参见 [分层架构](layered-architecture.md)及[接口清单](api-reference.md)，旧规划口径由 A 在总报告合稿时统一。`app/db.py` 提供 PostgreSQL 连接与事务化迁移入口，B 的迁移复用该入口。
+[基础迁移](../db/migrations/001_initial.sql)和[物理模型](model-4-postgresql.md)使用 PostgreSQL 的数组、JSONB、INT4RANGE 和 BIGSERIAL。当前实现见[技术决策](architecture.md)、[分层架构](layered-architecture.md)及[接口清单](api-reference.md)。`app/db.py` 提供 PostgreSQL 连接与事务化迁移入口，B 的迁移复用该入口。
 
 模型共 **15 张表（14 张业务/溯源表 + 1 张迁移表）**，不能沿用旧文档的“13 张表”计数。ER 源为 `er-diagram.mmd`，导出为同名 PNG/SVG。图中 `||` 表示恰好一个，`o|`/`|o` 表示可空的零或一个，`o{` 表示零到多个；字段只展示关键键和时间字段，完整定义以 DDL 为准。
 

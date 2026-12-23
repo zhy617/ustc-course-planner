@@ -1,16 +1,16 @@
 # 参与开发
 
-第一次加入，先打开[团队计划](docs/team-plan.md)，按分工找到自己的任务编号、依赖、目标周和验收人。当前可以并行启动 **01 范围与环境**、**02 ER 图与约束论证** 和 **03 演示种子与手算样例**。对新功能有想法时，先看[产品路线图](docs/roadmap.md)；变动接口或数据库前，查[技术决策和输入输出样例](docs/architecture.md)。
+第一次加入，先打开[团队计划](docs/team-plan.md)，按分工找到自己的任务编号、依赖、目标周和验收人。先核对已合入的工作和待验收项，运行测试前请阅读[独立测试库说明](README.md#tests)。对新功能有想法时，先看[产品路线图](docs/roadmap.md)；变动接口或数据库前，查[技术决策和输入输出样例](docs/architecture.md)。
 
 ## 文件放在哪里
 
 | 我要提交什么 | 位置与约定 |
 |---|---|
-| 应用初始化、数据访问、业务规则、页面路由 | 放在 [app/](app)（A 负责）。四个模块的输入输出见[技术契约](docs/architecture.md)。 |
+| 应用初始化、数据访问、业务规则、页面路由 | 放在 [app/](app)（A 负责）。架构与输入输出见[技术契约](docs/architecture.md)。 |
 | 页面与样式 | Jinja2 模板放在 [app/templates/](app/templates)，原生 CSS 放在 [app/static/css/](app/static/css)（A 负责）。 |
 | 表结构、约束与索引变更 | 在 [db/migrations/](db/migrations) 增加编号 SQL：`001_initial.sql`（A）、`002_constraints.sql`（B）、`003_indexes.sql`（C）。 |
-| 可重复导入的演示数据与出处 | 放在 [db/seeds/](db/seeds) 与 `docs/data-sources.md`（D 负责）。运行生成的 SQLite 数据库放在本地 `instance/`。 |
-| 基准数据生成与执行计划脚本 | 放在 `scripts/`（C 负责），例如 `scripts/gen_bench_data.py` 与 `scripts/explain_bench.sql`。 |
+| 可重复导入的演示数据与出处 | 演示种子见 [demo_seed.py](app/services/demo_seed.py)，真实数据口径见[质量报告](docs/data-quality-report.md)。本地快照放在被忽略的 `data/`，不要提交数据库备份。 |
+| 查询基准与执行计划脚本 | 放在 `scripts/`（C 负责），例如 `scripts/benchmark_queries.py` 与 `scripts/explain_bench.sql`。 |
 | 自动化测试、约束反例与手算答案 | `pytest` / 接口脚本放在 [tests/](tests)，约束反例 SQL 放在 `tests/sql/`（B 负责），独立核对的输入与期望放在 [tests/fixtures/](tests/fixtures)（D 负责）。 |
 | ER 图、数据库设计、查询调优、测试报告、计划 | 维护在 [docs/](docs)。可复用技能放在 [.agents/skills/](.agents/skills)，Issue 和 PR 模板放在 [.github/](.github)。 |
 
