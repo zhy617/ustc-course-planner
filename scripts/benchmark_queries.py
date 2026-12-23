@@ -20,20 +20,31 @@ from app.services.catalog_review_validator import validate_catalog_snapshot
 from app.services.importers import import_catalog_snapshot
 
 SEMESTER = "2026-Fall"
+# 2026-12-14 的清洗结果，见 docs/query-plans.txt。
+BASELINE_COUNT = 2882
+BASELINE_SHA256 = "489283e82b78191bac1202453af87804fc3be7d5e1c7641a08d80c99dc3b9bed"
 PREPARE_SQL = Path(__file__).with_name("explain_bench.sql").read_text(encoding="utf-8").split("-- psql only")[0]
 
 
-def check_snapshot(data):
+def check_snapshot(data, mode="current"):
     validate_catalog_snapshot(data)
     rows = data["sections"]
     if data["source"].get("url") != "https://catalog.ustc.edu.cn/api/teach/lesson/list-for-teach/461":
         raise ValueError("请使用教务系统 461 学期的快照")
     if data["semester"]["code"] != SEMESTER or data["semester"].get("ustc_semester_id") != 461:
         raise ValueError("需要 2026-Fall（461）快照")
-    ids = {row.get("ustc_lesson_id") for row in rows}
-    if len(rows) != 2882 or len(ids) != 2882 or None in ids:
-        raise ValueError(f"需要 2882 个不同的教务班次，当前 {len(rows)} 行、{len(ids)} 个教务 ID")
-    return hashlib.sha256(json.dumps(rows, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    ids = [row.get("ustc_lesson_id") for row in rows]
+    if not ids or any(type(value) is not int or value <= 0 for value in ids):
+        raise ValueError("快照不能为空，每个班次都需要正整数教务 ID")
+    if len(set(ids)) != len(ids):
+        raise ValueError("教务 ID 重复")
+    digest = hashlib.sha256(json.dumps(rows, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    if mode == "baseline" and (len(rows) != BASELINE_COUNT or digest != BASELINE_SHA256):
+        raise ValueError(
+            f"历史基准要求 2026-12-14 的 {BASELINE_COUNT} 个班次及相同摘要，"
+            f"当前 {len(rows)} 个班次、摘要 {digest}。复测其他快照请用 --mode current"
+        )
+    return digest
 
 
 def measure(conn, statement, runs):
@@ -47,11 +58,10 @@ def measure(conn, statement, runs):
     return {"median_ms": median(times), "samples_ms": times, "explain": representative}
 
 
-def benchmark(conn, data, runs):
-    digest = check_snapshot(data)
+def _run_benchmark(conn, data, runs, *, mode, digest):
     schema = sql.Identifier("bench_" + uuid4().hex)
     result = {
-        "source": data["source"]["url"], "fetched_at": data["source"]["fetched_at"],
+        "mode": mode, "source": data["source"]["url"], "fetched_at": data["source"]["fetched_at"],
         "sections_sha256": digest, "postgres": conn.info.parameter_status("server_version"),
         "runs": runs, "queries": {}, "index_bytes": {},
     }
@@ -82,6 +92,7 @@ def benchmark(conn, data, runs):
         )]
         if len(ids) != len(data["sections"]):
             raise RuntimeError("导入后的班次数量与快照不符")
+        sizes = [n for n in (1, 31, 201) if n < len(ids)] + [len(ids)]
         baseline = {}
         for stage in ("before", "wide", "after"):
             # 每个候选索引在独立保存点中创建和撤销，互不影响。
@@ -97,7 +108,7 @@ def benchmark(conn, data, runs):
                     SELECT coalesce(sum(pg_relation_size(indexrelid)), 0)::bigint AS bytes
                     FROM pg_index WHERE indrelid = 'section_meetings'::regclass AND NOT indisprimary
                 """).fetchone()["bytes"]
-                for size in (1, 31, 201, len(ids)):
+                for size in sizes:
                     stmt = sql.SQL("EXECUTE meetings ({})").format(ids[:size])
                     rows = conn.execute(stmt).fetchall()
                     if stage == "before":
@@ -119,7 +130,7 @@ def print_summary(report):
         for child in node.get("Plans", []):
             show_node(child, indent + "  ")
 
-    for key in ("source", "fetched_at", "sections_sha256", "postgres", "imported", "runs", "index_bytes"):
+    for key in ("mode", "source", "fetched_at", "sections_sha256", "postgres", "imported", "runs", "index_bytes"):
         print(key, report[key])
     for name, item in report["queries"].items():
         print(f"\n{name} median_ms={item['median_ms']:.3f} samples_ms={item['samples_ms']}")
@@ -129,14 +140,20 @@ def print_summary(report):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("snapshot", type=Path)
+    parser.add_argument("--mode", choices=("current", "baseline"), default="current",
+                        help="current 按输入快照复测（默认），baseline 严格匹配 2026-12-14 历史快照")
     parser.add_argument("--runs", type=int, default=11)
     parser.add_argument("--out", type=Path, default=ROOT / "data" / "query-plans.json")
     args = parser.parse_args()
     if args.runs < 3 or args.out.resolve() == args.snapshot.resolve():
         parser.error("至少运行三次，输出文件不能覆盖输入快照")
     data = json.loads(args.snapshot.read_bytes())
+    try:
+        digest = check_snapshot(data, args.mode)
+    except ValueError as exc:
+        parser.error(str(exc))
     with connect_db() as conn:
-        report = benchmark(conn, data, args.runs)
+        report = _run_benchmark(conn, data, args.runs, mode=args.mode, digest=digest)
     args.out.parent.mkdir(exist_ok=True, parents=True)
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print_summary(report)

@@ -1,6 +1,6 @@
 # 3.3 科大选课助手接口清单
 
-[Flask 路由](../app/views.py) 注册了 21 个 JSON 接口和 6 个页面、表单或下载入口。以下以 `v0.1.0` 为基线，顾问增强字段单独标注。默认本地地址为 `http://127.0.0.1:5000`。系统使用本地共享演示身份，没有账号登录或成员级鉴权。
+[Flask 路由](../app/views.py) 注册了 21 个 JSON 接口和 6 个页面、表单或下载入口。以下对应当前主线，顾问接口与 `v0.1.0` 的差异单独标注。默认本地地址为 `http://127.0.0.1:5000`。系统使用本地共享演示身份，没有账号登录或成员级鉴权。
 
 - 花括号表示路径变量。示例计划为 `demo-plan`，成员为 `A`、`B`，课程号 `X` 对应具体班次 `X01` 和 `X02`。
 - GET 的输入是查询参数。除最后一节的表单外，POST 请求正文使用 `application/json`。字段后的 `?` 表示可省略，`[]` 表示数组。DELETE 无需请求体。
@@ -59,7 +59,7 @@
 
 密钥建议只在服务端设置。配置密钥后请求可能发送到外部模型服务。未配置密钥时使用本地规则推荐或正则解析。自然语言解析产生的 `id/min/max` 草案须先人工确认，再按单位映射到个人门槛接口。
 
-**[顾问增强分支](https://github.com/zhy617/ustc-course-planner/pull/19) 的扩展**　顾问接口增加 `local_only`、`q`、`dept`、`level`、`limit`、`section_ids[]`。传 `local_only: true` 仅使用本地分析。可见班次号只缩小候选范围，问题上限 600 字。云端无法给出有效建议时可返回 `local_fallback`，应检查 `response.mode` 和 `response.error`。基线版本不识别这些字段，不能依赖它们控制调用。
+**[主线已合入的顾问增强](https://github.com/zhy617/ustc-course-planner/pull/19)**　顾问接口增加 `local_only`、`q`、`dept`、`level`、`limit`、`section_ids[]`。传 `local_only: true` 仅使用本地分析。可见班次号只缩小候选范围，问题上限 600 字。云端无法给出有效建议时可返回 `local_fallback`，应检查 `response.mode` 和 `response.error`。`v0.1.0` 不识别这些字段，不能依赖它们控制调用。
 
 ## 可复现的请求与响应
 

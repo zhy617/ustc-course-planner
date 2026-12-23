@@ -1,36 +1,54 @@
 # 技术决策与开发契约
 
-**本期统一使用 Python 3.12、Flask 3.1.x、Jinja2 服务端 HTML、原生 CSS、SQLite 3（Python sqlite3）、原生参数化 SQL，测试用 pytest 与 Flask test client。** 单应用进程服务两个演示窗口，SQLite 文件留在运行机器。选这套组合是为了让四人用同一份种子重建数据库，直接展示 JOIN、约束、事务和查询计划。SQLite 的写操作串行，适合本次演示规模。[Flask 官方数据库示例](https://flask.palletsprojects.com/en/stable/tutorial/database/)
+工作台由一个 Flask 应用和一个 PostgreSQL 数据库组成。浏览器请求共享计划，服务端按计划成员和学期班次计算结果。不同窗口通过重新读取已提交状态同步。演示不需要账号、单独的前端构建服务或模型密钥。
 
-卡 01 由 A 在 Python 3.12 环境锁定首次验证通过的依赖补丁版本并记录运行时 SQLite 版本，D 负责在干净环境复现验证。后续换栈或结构变更通过 PR 写清理由、影响与迁移步骤。
+[系统模块](system-modules.md) · [请求路径](layered-architecture.md) · [接口清单](api-reference.md) · [数据库约束](db-design.md)
 
-## 模块与交接面
+![前端经 Flask 服务和数据访问层读写 PostgreSQL](layered-architecture.svg)
 
-| 实现位置 | 负责人 | 接收与返回 |
-|---|---|---|
-| `db/migrations/001_initial.sql`、`app/db.py`、`app/catalog.py`、`app/planning.py` | A | 按序执行带版本 SQL，每个连接启用外键；完成规则/冲突查询与单事务改课回滚 |
-| `app/views.py`、`app/templates`、`app/static/css` | A | `GET /plans/<id>` 展示查询结果；`POST` 表单更新成员锁定班后重定向回计划，刷新重新读取 |
-| `docs/er-diagram.mmd`、`docs/db-design.md`、`db/migrations/002_constraints.sql`、`tests/sql/` | B | 维护概念/逻辑模型与范式论证；补全主键/外键/`CHECK`/`UNIQUE` 约束并提交约束反例验证 SQL |
-| `scripts/gen_bench_data.py`、`db/migrations/003_indexes.sql`、`scripts/explain_bench.sql`、`docs/query-optimization.md` | C | 生成千级压测数据；设计复合/部分索引并产出慢查询改写与 `EXPLAIN QUERY PLAN` 优化对比 |
-| `db/seeds/`、`docs/data-sources.md`、`tests/fixtures/`、`tests/test_api_curl.sh`、`docs/test-report.md` | D | 维护两专业演示种子、出处说明与手算期望；执行接口与回归验收并记录复现结果 |
+## 从请求找到实现
 
-数据库连接由统一入口创建，每次连接执行 `PRAGMA foreign_keys = ON`，并在集成测试验证非法班次引用失败。[SQLite 外键说明](https://www.sqlite.org/foreignkeys.html)
+| 层 | 代码入口 | 变更时先核对 |
+| --- | --- | --- |
+| 前端 | [Jinja2 页面](../app/templates/plan_detail.html)、[工作台脚本](../app/static/js/planner.js)、[顾问面板](../app/static/js/advisor.js) | 当前成员、筛选范围和单班次操作。切换成员不会复制计划 |
+| 服务层 | [Flask 路由](../app/views.py)、[候选计算](../app/services/candidate_service.py)、[规则审计](../app/services/rule_audit_service.py) | 路由处理参数与 HTTP 状态，服务确定班次可选性、冲突原因及每位成员的学分影响 |
+| 数据访问层 | [连接与事务](../app/db.py)、[仓储](../app/repositories/)、[批量导入](../app/services/importers.py) | psycopg 3 按请求复用连接。仓储查询与服务内的写入 SQL 共用事务边界 |
+| 数据库 | [001 建表](../db/migrations/001_initial.sql)、[002 约束](../db/migrations/002_constraints.sql)、[003 索引](../db/migrations/003_indexes.sql) | PostgreSQL 16+，共 14 张业务及来源表和 1 张迁移表。新增结构使用后续编号迁移 |
 
-## 首期就确定的数据关系
+## 为什么要区分课程、班次和时段
 
-- 课程用稳定课程号；班次业务键为（学期、课程号、班号），锁课与查询结果引用班次 ID。一个班次可有多段上课时间，每段保留实际周集合、星期及起止节次。
-- 专业和入学年级关联培养方案版本；版本与课程通过模块归类关联。报名限制另存状态及依据。显示结论时带来源引用，可区分未收录、已确认允许和已确认禁止。
-- 计划属于学期，通过成员表关联演示身份与方案版本。锁定记录对（计划成员、班次）唯一；写入时核对班次所属学期及成员所属计划。按成员集合运算，首版种子放两人即可。
-- 来源记录保存标识、出处、适用范围与核对日期。新版本的归类可并存；导入时保留被旧计划引用的版本。
+![课程、班次、培养方案、共享计划与成员的实体关系](er-diagram.svg)
 
-## 第一条并行开发契约
+- **课程**以课程号识别。同一门课可以有多个学期班次。培养方案按版本组织课程池和学分要求，成员还可以覆盖门槛。学分归类和报名资格各有依据。
+- **班次**以学期、课程号、班号唯一确定。成员锁定的是 `section_id`。两个人各有一个能选的班，仍可能没有交集。
+- **时段**保留 `weeks SMALLINT[]` 和 `week_range INT4RANGE`。前者记录实际周次，后者记录起止范围。例如第 1、3 周与第 2、4 周的范围相交，实际周次没有交集。[冲突判定](../app/services/conflict_service.py)要求星期相同、节次相交且实际周次相交。时段缺失需要人工核实。
+- **来源和规则**通过来源记录与规则模板追踪。JSONB 保存结构可变的配置，外键和唯一约束保证计划、成员与班次引用一致。完整字段以 [DDL](../db/migrations/) 为准。
 
-以团队计划中的 X01、X02 为固定样例。A 的查询函数 `list_candidates(plan_id)` 按班次返回结构化行，B 的模板用相同形状的固定数据先行开发。例如 X02 的行：
+## 用一条查询和一次改课核对契约
+
+演示计划中，`GET /api/plans/demo-plan/candidates?course=X` 初始响应包含以下计数。
 
 ```json
-{"section_id":"X02","status":"available","members":[{"member_id":"A","credit_module":"专业选修","credit_source":"plan-A","eligibility":"allowed","eligibility_source":"rule-A","conflicts":[]},{"member_id":"B","credit_module":"自由选修","credit_source":"plan-B","eligibility":"allowed","eligibility_source":"rule-B","conflicts":[]}]}
+{
+  "counts": { "available": 1, "pending": 0, "blocked": 1 }
+}
 ```
 
-任一成员有冲突或明确禁报，班次状态为 blocked；其余情况下有未知资格时为 pending，否则为 available。学分归类缺失时该字段为空并标注待核实。前端按状态分组，保留成员级原因。节次与周次均含端点。规划后续备选、空档和偏好排序时复用这套时段判定。
+甲已有周一的操作系统原理，因此 X01 受阻，X02 可共同选修。任一成员有硬冲突或明确禁报时班次为 `blocked`。其余班次中，资格依据缺失的进入 `pending`，其余为 `available`。可从 `candidates[].members[]` 查看个人冲突、资格来源和学分归类。
 
-后续数据库结构变更增加编号迁移，测试空库重建和上一版样例升级；首期只实现路线图本期条目所需的表。
+向 `POST /api/plans/demo-plan/locks` 发送下列请求会**替换乙的全部锁课**。页面逐门加入或移除使用另一条 `locks/toggle` 路由。
+
+```json
+{"member_id": "B", "section_ids": ["MATH301-01"]}
+```
+
+[计划服务](../app/services/plan_service.py)在显式事务中锁定对应的 `shared_plans` 行，校验成员后删除旧锁课、插入新记录并更新计划时间。使用同一加锁路径的并发写入按计划串行执行。若中途插入无效班次导致外键失败，先前的删除也会回滚。
+
+成功后再查 X，乙周二的实变函数挡住了 X02。两人各有一个可选班，共同可选数为零。[集成测试](../tests/test_backend_pg_integration.py)覆盖这一变化、跨周边界、资格缺失和回滚。
+
+## 变更与验收
+
+- 修改规则或导入器时，核对[培养方案规则](rule-modeling.md)、[开课与评课快照](model-2-catalog-review.md)及[学生档案](model-3-student-profile.md)中的来源和键。
+- 修改顾问时，使用服务端重新计算的候选限制推荐范围。检查无密钥与云端失败路径，保留用户确认步骤。见 [AI 契约](model-5-ai-contract.md)。
+- 修改查询时，先比较所有返回字段和顺序，再比较执行计划。003 为 `section_meetings(section_id)` 增加单列 B-tree，详细取舍见[性能对照](query-optimization.md)。
+- 修改数据库结构时，分别验证空库初始化与[旧库升级](upgrade.md)。各负责人的交付证据见[团队计划](team-plan.md)。

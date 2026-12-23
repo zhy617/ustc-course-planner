@@ -1,136 +1,174 @@
-# 科大选课助手（USTC Course Planner）
+# 科大选课助手 · USTC Course Planner
 
-面向中国科学技术大学全校本/硕学生的**个人优先 + 多人共同选课工作台**。系统将教务处真实开课快照（`catalog.ustc.edu.cn`）、评课社区口碑（`icourse.club`）、可扩展培养方案规则库（JSON Schema + 多基线继承）以及免账号便携式学生档案整合到统一 PostgreSQL 关系模型中，在正式选课前回答三个核心问题：
+**两个人都能选这门课，为什么却没法一起上？** 在同一张课表里对照两人的空闲时间、报名资格和学分归属，找到能一起上的具体班次。
 
-- **学分归类与缺口**：这门课对我（和不同专业的朋友）分别算哪类学分，是否触发外专业/素质课上限？
-- **精准冲突与共同班次**：考虑单双周与调休补课周后，哪些具体班次双方都能上，哪些报名资格仍待核实？
-- **实时联动与口碑避坑**：朋友新锁定一门课后共同候选如何变化？对应任课教师在评课社区的给分、作业量与吐槽如何？
+[![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB)](#start)
+[![Flask 3.1](https://img.shields.io/badge/Flask-3.1-17655A)](requirements.txt)
+[![PostgreSQL 16+](https://img.shields.io/badge/PostgreSQL-16%2B-336791)](docker-compose.yml)
 
----
+[本地启动](#start) · [三分钟演示](#demo) · [导入真实数据](#data) · [AI 顾问](#advisor) · [架构与接口](#design) · [测试与性能](#tests) · [升级指南](docs/upgrade.md)
 
-## 技术栈与架构概览
+![选课工作台，甲乙将多门课加入计划后，按星期和节次叠加显示双方的课表](docs/screenshots/workbench.png)
 
-- **后端与界面**：Python 3.12+ / Flask 3.1 / Jinja2 + 原生 CSS & JavaScript（零前端构建依赖）
-- **数据库**：PostgreSQL 16+（`psycopg 3`、15 张核心领域表、`JSONB` / `INT4RANGE` / `SMALLINT[]` / `TEXT[]`、显式 ACID 事务与 `SELECT ... FOR UPDATE OF p` 行锁、GIN / GiST / B-Tree 复合索引）
-- **数据集成**：教务开课抓取（Model 2A）、评课社区抓取（Model 2B）、多学院培养方案规则模板（Model 1）、免账号便携档案导入导出（Model 3）、DeepSeek AI 选课顾问及本地降级回退（Model 5）
+*图中为加课后的演示计划。默认样例使用虚构身份和模拟评课，在本地即可体验。*
 
----
+| 想解决的问题 | 在工作台里看什么 |
+| --- | --- |
+| 个人选课还差几学分？ | 绑定培养方案，标记已修课程，查看每项要求的学分或门数缺口，核对跨专业认定条件。 |
+| 朋友换课后还能同班吗？ | 按实际周次、星期和节次检查冲突。刷新共享计划，分别查看共同可选、待核实和被阻止的班次及原因。 |
+| 同一门课的几个班怎么选？ | 对照教师、上课时间和评课来源，用顾问解读当前候选。课表由你手动更改，个人档案可以导入导出。 |
 
-## 从零一键复现指南
+> 本项目用于选课前规划。学校的报名资格、容量和最终学分认定以教务及院系为准。当前共享计划没有成员级鉴权，请在可信本地环境使用。
 
-### 1. 克隆仓库并安装 Python 依赖
+<a id="start"></a>
+## 本地启动
 
-```bash
+以下步骤对应 `main`。已发布版本见 [Releases](https://github.com/zhy617/ustc-course-planner/releases)，版本差异见[更新记录](CHANGELOG.md)。**已有 v0.1.0 数据请直接走[升级流程](docs/upgrade.md)。**
+
+### 1. 安装依赖
+
+准备 Python 3.12 和 PostgreSQL 16+。可以用 Docker Compose 启动数据库。前端用 Jinja2、CSS 和原生 JavaScript，无需安装 Node.js。
+
+```sh
 git clone https://github.com/zhy617/ustc-course-planner.git
 cd ustc-course-planner
-
-python3 -m venv .venv
-source .venv/bin/activate          # Windows PowerShell: .venv\Scripts\Activate.ps1
-pip install -r requirements.txt
 ```
 
-### 2. 启动本地 PostgreSQL
+Windows PowerShell（`python` 指向 Python 3.12）
 
-使用仓库自带的 `docker-compose.yml` 一键拉起 PostgreSQL 16：
-
-```bash
-docker compose up -d
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
 ```
 
-默认连接串为 `postgresql://ustc:ustc_dev_pass@localhost:5432/ustc_planner`（也可通过环境变量 `DATABASE_URL` 或 `.env` 文件覆盖）。
+macOS / Linux
 
-### 3. 初始化数据库迁移与演示数据
-
-按序执行 `db/migrations/001_initial.sql`、`002_constraints.sql`、`003_indexes.sql` 并导入可复现演示计划：
-
-```bash
-flask --app app init-db --reset --seed
+```sh
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
 ```
 
-如需单独同步 `rules/ustc/` 下的培养方案规则模板到 PostgreSQL：
+### 2. 连接专用空库
 
-```bash
-flask --app app sync-rules
+用仓库的 [Compose 配置](docker-compose.yml) 启动 PostgreSQL 16，等到状态为 `healthy` 再继续。
+
+```sh
+docker compose up -d postgres
+docker compose ps
 ```
 
-### 4. 拉取并导入真实教务与评课社区数据（可选，推荐）
+默认连接为 `postgresql://ustc:ustc_dev_pass@localhost:5432/ustc_planner`。Compose 会把端口发布到宿主机，请限制外部访问。已有 PostgreSQL 可跳过 Compose，创建专用空库，参照 [.env.example](.env.example) 在根目录的 `.env` 中设置 `DATABASE_URL`。已有的同名环境变量优先。
 
-```bash
-# 4.1 抓取 2026 秋季全量真实教务开课数据（~2,883 个班次）并入库
-python scripts/fetch_ustc_catalog.py --semester-id 461 --semester-code 2026-Fall --import-db
+### 3. 创建演示计划
 
-# 4.2 抓取对应课程在 icourse.club 的真实评分、标签与精选短评
-python scripts/fetch_icourse_reviews.py \
-  --catalog data/catalog-2026-fall.json \
-  --course-codes COMP6108P,COMP6001P,COMP6002P,DSCI6002P,EIEN6006P,MATH1001,MATH1006,MATH5001P,PHYS1001A,PHYS5001P,022148,CS2502A \
-  --max-pages-per-course 3 \
-  --out data/reviews-2026-fall.json
+> [!WARNING]
+> **仅限可清空的演示库。** `--seed` 会清空多张业务表。Compose 重启会复用数据卷，日常启动只需执行第二行。
 
-# 4.3 通过 Flask CLI 导入评课快照（或在 4.2 中直接加 --import-db）
-flask --app app import-reviews data/reviews-2026-fall.json
-
-# 4.4 生成数据质量与评课覆盖率统计报告
-python scripts/check_data_quality.py \
-  --catalog data/catalog-2026-fall.json \
-  --reviews data/reviews-2026-fall.json \
-  --markdown-out docs/data-quality-report.md
+```sh
+python -m flask --app app init-db --seed
+python -m flask --app app run
 ```
 
-### 5. 启动选课工作台
+打开 [选课工作台](http://127.0.0.1:5000/)。首次初始化会导入 8 门课、10 个班次和 4 条模拟评课。若连接失败，先核对库名、端口和服务状态，再访问 [健康检查](http://127.0.0.1:5000/api/health)。
 
-```bash
-flask --app app run --debug
+<a id="demo"></a>
+## 三分钟演示
+
+1. 在第一个窗口打开[数据科学导论 X](http://127.0.0.1:5000/plans/demo-plan?course=X)。甲周一已有课，只有周二的 **X02** 能一起上。展开「学分与报名依据」，看看同一门课对两人的作用。
+2. 在第二个窗口打开[乙的全部课程](http://127.0.0.1:5000/plans/demo-plan?course=ALL&member=B)，确认顶部选中乙。搜索「实变函数」，在 `MATH301-01` 卡片上点击「+ 加入课表」。
+3. 刷新第一个窗口。甲只剩 X02，乙只剩 X01，**共同可选从 1 变成 0**。回到乙的窗口点击「已在课表」移除实变函数，再刷新即可恢复。
+
+<details>
+<summary>查看第 3 步的冲突结果</summary>
+
+![乙加入实变函数后，数据科学导论的两个班次分别与甲和乙冲突](docs/screenshots/conflict.png)
+
+</details>
+
+<a id="data"></a>
+## 导入真实数据（可选）
+
+以下示例抓取 2026 秋季开课表和两门课的公开评课。遵守来源站点的访问规则，保留默认请求间隔。先核对本地报告，再决定是否入库。
+
+```sh
+python scripts/fetch_ustc_catalog.py --semester-id 461 --semester-code 2026-Fall
+python scripts/fetch_icourse_reviews.py --catalog data/catalog-2026-fall.json --course-codes COMP6108P,DSCI6002P --max-pages-per-course 3 --out data/reviews-2026-fall.json
+python scripts/check_data_quality.py --catalog data/catalog-2026-fall.json --reviews data/reviews-2026-fall.json --markdown-out data/quality.md
 ```
 
-浏览器访问 <http://127.0.0.1:5000> 即可进入工作台（若使用 DeepSeek AI 选课顾问，可在 `.env` 中配置 `DEEPSEEK_API_KEY`，未配置时自动使用本地确定性分析引擎）。
+导入会更新同键记录和班次时段。建议使用单独的演示库，或先[备份](docs/upgrade.md)。确认 `DATABASE_URL` 后按顺序执行。
 
----
+```sh
+python -m flask --app app import-catalog data/catalog-2026-fall.json
+python -m flask --app app import-reviews data/reviews-2026-fall.json
+```
 
-## 自动化校验与测试命令
+[2026-12-21 质量报告](docs/data-quality-report.md)覆盖 1,398 门课、2,883 个班次，其中 436 个班次缺少可解析时段。**没有发现冲突不代表时间已确认。** 评课只覆盖部分课程和教师，示例的两门课也无法复现报告的全部覆盖率。
 
-```bash
-# 1. 校验全部培养方案规则 JSON（继承展开、池引用、正则与字段）
+<a id="advisor"></a>
+## AI 选课顾问
+
+在全部课程页打开「AI 选课顾问」，选择「优先补学分」或「优先看评课」，点击「分析当前班次」。面板默认在本地按当前列表排序，无需密钥。
+
+需要云端解读时，在本地 `.env` 设置 `DEEPSEEK_API_KEY` 并重启 Flask。可选的 `DEEPSEEK_MODEL` 和 `DEEPSEEK_BASE_URL` 见[配置样例](.env.example)。勾选「使用 DeepSeek 回答问题」前请征得成员同意。云端请求会发送问题、成员课表、学分缺口及候选和评课摘要，解析规则时还可能发送输入原文。请勿提交密钥或输入敏感信息。
+
+直接调用顾问接口且服务端已有密钥时，可传 `local_only: true` 强制本地分析。云端请求失败或建议包含不可选班次时会回退，调用方可检查 `response.mode` 和 `response.error`。建议不会自动加入课表。
+
+<a id="design"></a>
+## 架构与接口
+
+[系统总体模块图](docs/system-modules.md) · [四层架构图](docs/layered-architecture.md) · [ER 图](docs/er-diagram.svg) · [21 个 JSON 接口与 6 个页面等入口](docs/api-reference.md)
+
+| 从哪里读起 | 实现与设计 |
+| --- | --- |
+| 一次锁课怎样提交和回滚 | [架构决策](docs/architecture.md) · [路由](app/views.py) · [领域服务](app/services/) · [数据访问](app/repositories/) |
+| 哪些约束由数据库保证 | [数据库设计](docs/db-design.md) · [编号迁移](db/migrations/) · [约束验证](docs/b-verification.md) |
+| 如何增加数据源和培养方案 | [规则建模](docs/rule-modeling.md) · [开课与评课](docs/model-2-catalog-review.md) · [学生档案](docs/model-3-student-profile.md) · [AI 契约](docs/model-5-ai-contract.md) |
+
+<a id="tests"></a>
+## 测试与性能
+
+先离线检查规则和数据契约。
+
+```sh
 python scripts/validate_rules.py
-
-# 2. 校验 Model 2 教务开课与评课社区样例契约
 python scripts/validate_catalog_reviews.py
-
-# 3. 校验 Model 3 学生便携档案与 Model 5 AI 契约
 python scripts/validate_student_profile.py
 python scripts/validate_ai_contracts.py
+```
 
-# 4. 运行全量单元测试与 PostgreSQL 集成/并发/约束测试
-pytest -v
+> [!CAUTION]
+> **集成测试会重建 `public` schema。** 请另开终端，激活虚拟环境，将 `DATABASE_URL` 指向已创建、允许清空的独立测试库。以下示例假设沿用本地默认账号，测试库名为 `ustc_planner_test`。
 
-# 5. 独立执行数据库静态约束反例验证与慢查询基准对比（需启动 PostgreSQL）
+```powershell
+# Windows PowerShell
+$env:DATABASE_URL = 'postgresql://ustc:ustc_dev_pass@localhost:5432/ustc_planner_test'
+$env:DEEPSEEK_API_KEY = ' '
+```
+
+```sh
+# macOS / Linux
+export DATABASE_URL='postgresql://ustc:ustc_dev_pass@localhost:5432/ustc_planner_test'
+export DEEPSEEK_API_KEY=' '
+```
+
+```sh
+python -m pytest -q -rs -p no:cacheprovider
 python scripts/verify_b_constraints.py
-python scripts/benchmark_queries.py
 ```
 
----
+检查是否有因数据库不可达而跳过的用例。已抓取教务快照时，可在同一测试库运行[查询基准](docs/query-optimization.md)。
 
-## 仓库目录结构
-
-```text
-ustc-course-planner/
-├── app/                     # Flask 应用工厂、页面路由、领域服务与 PostgreSQL 仓储层
-│   ├── repositories/        # 纯 SQL 数据访问层（plan / catalog / rule）
-│   ├── services/            # 事务、冲突判定、学分审计、导入导出与 AI 选课顾问
-│   ├── templates/           # Jinja2 页面模板
-│   └── static/              # 原生 CSS 与工作台交互 JS
-├── db/migrations/           # 编号迁移：001 建表、002 约束与触发器、003 性能索引
-├── rules/                   # Model 1 通用培养方案 Schema、起草模板与各学院规则 JSON
-├── schemas/                 # Model 2/3/5 标准化 JSON Schema 契约
-├── scripts/                 # 教务爬虫、评课爬虫、数据质量核验、契约校验与性能压测脚本
-├── tests/                   # 单元测试、PostgreSQL 集成/并发事务测试与约束反例 SQL
-└── docs/                    # ER 图、系统模块图、四层架构图、接口清单、调优与质量报告
+```sh
+python scripts/benchmark_queries.py data/catalog-2026-fall.json --mode current --runs 11
 ```
 
----
+在 [2026-12-14 的实测](docs/query-plans.txt)中，PostgreSQL 16.16 上首屏 31 个班次的时段查询执行时间中位数由 **0.640 ms 降至 0.130 ms**。这是数据库单条查询的结果。该次优化还将默认工作台读取的 SQL 次数从 19 次降到 12 次，详见[实验条件与对照](docs/query-optimization.md)。
 
-## 核心设计文档索引
+## 覆盖范围与贡献
 
-- **系统架构（3.1–3.3）**：[系统总体模块结构](docs/system-modules.md)（[Mermaid 源码](docs/system-modules.mmd)） · [四层架构与事务路径](docs/layered-architecture.md)（[Mermaid 源码](docs/layered-architecture.mmd)） · [接口清单](docs/api-reference.md)
-- **数据库与性能（2.2 & 3.4）**：[ER 图源码](docs/er-diagram.mmd) · [数据库设计与约束论证](docs/db-design.md) · [查询优化与索引对比](docs/query-optimization.md)
-- **数据契约与质量（2.1）**：[数据质量核验报告](docs/data-quality-report.md) · [培养方案规则建模](docs/rule-modeling.md) · [Model 2 开课与评课契约](docs/model-2-catalog-review.md) · [Model 3 学生档案](docs/model-3-student-profile.md) · [Model 5 AI 契约](docs/model-5-ai-contract.md)
-- **协作规范**：[团队分工与 Git 规范](docs/team-plan.md) · [参与贡献指南](CONTRIBUTING.md) · [规则贡献指南](rules/templates/CONTRIBUTING_RULES.md)
+当前有 9 份可选方案和 3 份继承基线。报名资格依据仍需逐项补充，跨院系、跨年级使用前请核实适用范围。后续方向包括多人共同空档和快照变更追踪，详见[路线图](docs/roadmap.md)。
+
+感谢 [@zhy617](https://github.com/zhy617)、[@jzou0203-eng](https://github.com/jzou0203-eng)、[@mayazhou77](https://github.com/mayazhou77) 和 [@renjinyao0626](https://github.com/renjinyao0626) 的贡献。欢迎参照[团队分工](docs/team-plan.md)、[贡献指南](CONTRIBUTING.md)和[规则模板指南](rules/templates/CONTRIBUTING_RULES.md)提交改进。
