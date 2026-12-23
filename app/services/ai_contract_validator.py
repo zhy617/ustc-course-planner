@@ -12,7 +12,7 @@ DEFAULT_EXAMPLES_DIR = PROJECT_ROOT / "examples"
 VALID_PARSE_TASKS = {"parse_rules", "parse_completed_courses"}
 VALID_PARSE_MODES = {"deepseek", "openai_compatible", "regex_fallback"}
 VALID_ADVICE_MODES = {"deepseek", "openai_compatible", "local_fallback", "error"}
-VALID_VERDICT_STATUSES = {"available", "pending", "blocked"}
+ADVISOR_GROUPS = {"available", "pending", "blocked"}
 
 
 class AIContractValidationError(ValueError):
@@ -81,6 +81,26 @@ def validate_ai_advice_contract(data: dict[str, Any]) -> None:
     if not resp.get("markdown_summary"):
         raise AIContractValidationError("response.markdown_summary 不能为空")
 
+    if "groups" in resp:  # 兼容未携带分组的 v1.0 历史响应
+        groups = resp["groups"]
+        if not isinstance(groups, dict) or set(groups) != ADVISOR_GROUPS:
+            raise AIContractValidationError("groups 必须包含 available、pending、blocked")
+        seen = set()
+        for status, rows in groups.items():
+            if not isinstance(rows, list):
+                raise AIContractValidationError(f"groups.{status} 必须为数组")
+            for row in rows:
+                sid = row.get("section_id") if isinstance(row, dict) else None
+                if not isinstance(sid, str) or not sid or sid in seen or not row.get("reason"):
+                    raise AIContractValidationError("分组班次须有唯一编号和判定理由")
+                if (sid in allowed_set) != (status == "available"):
+                    raise AIContractValidationError("分组与可选班次白名单不一致")
+                if status == "available" and row.get("missing_schedule") is not False:
+                    raise AIContractValidationError("时段未知的班次不可推荐")
+                seen.add(sid)
+        if not allowed_set.issubset(seen):
+            raise AIContractValidationError("白名单班次未完整分组")
+
     recs = resp.get("recommendations")
     if not isinstance(recs, list):
         raise AIContractValidationError("response.recommendations 必须为数组")
@@ -99,7 +119,7 @@ def validate_ai_advice_contract(data: dict[str, Any]) -> None:
             raise AIContractValidationError(
                 f"防幻觉 Grounding 失败：{ctx}.section_id ({sid!r}) 不在 allowed_section_ids 白名单中"
             )
-        if rec.get("verdict_status") not in VALID_VERDICT_STATUSES:
+        if rec.get("verdict_status") != "available":
             raise AIContractValidationError(f"{ctx}.verdict_status 非法: {rec.get('verdict_status')!r}")
         if not rec.get("why_recommended"):
             raise AIContractValidationError(f"{ctx}.why_recommended 不能为空")

@@ -94,7 +94,7 @@ def build_plan_context_text(page_data: dict[str, Any]) -> str:
         rev = cand.get("review")
         if rev:
             score_str = f"评课 {rev['icourse_score']}/10({rev['review_count']}评, {rev.get('workload_tag') or ''}/{rev.get('grading_tag') or ''})"
-            crits = [c.get("criticism") for c in rev.get("student_comments", []) if c.get("criticism")]
+            crits = [c.get("criticism") for c in (rev.get("student_comments") or []) if c.get("criticism")]
             crit_str = f"；槽点：{' | '.join(crits[:2])}" if crits else ""
         else:
             score_str, crit_str = "暂无评课", ""
@@ -108,66 +108,45 @@ def build_plan_context_text(page_data: dict[str, Any]) -> str:
                 f"硬冲突={len(m['conflicts'])}，偏好提醒={'、'.join(m['preference_warnings']) or '无'}"
             )
 
-    if page_data.get("divergence_notice"):
-        lines.append(f"\n【冲突诊断】{page_data['divergence_notice']}")
     return "\n".join(lines)
 
 
-def _build_local_recommendations(page_data: dict[str, Any], question: str) -> tuple[list[dict[str, Any]], str]:
-    """无 DeepSeek Key 时基于 PostgreSQL 实测候选与评课分数生成确定性本地推荐。"""
-    grouped = page_data["grouped_candidates"]
-    def rank(candidate):
-        rating = (candidate.get("review") or {}).get("icourse_score") or 0.0
-        gaps = sum(len(m["credit_impact"]["fills_rule_ids"]) for m in candidate["members"])
-        return (gaps, rating) if "缺口" in question or "学分" in question else (rating, gaps)
+def _credit_fit(candidate: dict[str, Any]) -> str:
+    return "；".join(f"{m['short_name']}：{m['credit_module_display']}" for m in candidate["members"])
 
-    avail = sorted(
-        grouped["available"],
-        key=rank,
-        reverse=True,
-    )
-    pending = grouped["pending"]
-    blocked = grouped["blocked"]
 
-    recs: list[dict[str, Any]] = []
-    md_lines = ["本地建议按可补的学分要求排序。" if "学分" in question or "缺口" in question
-                else "本地建议优先参考评课分数。"]
+def _group_item(candidate: dict[str, Any]) -> dict[str, Any]:
+    """只暴露卡片所需信息。缺时段与缺资格可同时出现。"""
+    return {
+        "section_id": candidate["section_id"],
+        "course_name": candidate["course_name"],
+        "credits": candidate["credits"],
+        "rating": (candidate.get("review") or {}).get("icourse_score"),
+        "meetings_display": candidate["meetings_display"],
+        "missing_schedule": not candidate["meetings"],
+        "credit_fit_summary": _credit_fit(candidate),
+        "reason": candidate["status_reason"],
+    }
 
-    for idx, cand in enumerate(avail[:3], start=1):
-        rev = cand.get("review")
-        highlights: list[str] = []
-        warnings: list[str] = []
-        if rev:
-            highlights.append(f"评课 {rev['icourse_score']}/10（{rev['review_count']}评）")
-            if rev.get("grading_tag"):
-                highlights.append(rev["grading_tag"])
-            for cmt in rev.get("student_comments", [])[:2]:
-                if cmt.get("criticism"):
-                    warnings.append(cmt["criticism"])
-        for m in cand["members"]:
-            warnings.extend(m.get("preference_warnings") or [])
 
-        credit_fit = "；".join(f"{m['short_name']}：{m['credit_module_display']}" for m in cand["members"])
-        recs.append(
-            {
-                "rank": idx,
-                "section_id": cand["section_id"],
-                "course_name": cand["course_name"],
-                "verdict_status": cand["status"],
-                "why_recommended": cand["status_reason"],
-                "credit_fit_summary": credit_fit,
-                "review_highlights": highlights,
-                "pitfall_warnings": warnings[:3],
-            }
-        )
-        md_lines.append(f"{idx}. {cand['section_id']} {cand['course_name']} · {credit_fit}")
-
-    if not avail:
-        md_lines.append(page_data.get("divergence_notice") or "目前没有可确认同修的班次。")
-    for c in (pending + blocked)[:5]:
-        md_lines.append(f"{c['section_id']} · {c['status_reason']}")
-
-    return recs, "\n".join(md_lines)
+def _recommendation(rank: int, candidate: dict[str, Any]) -> dict[str, Any]:
+    review = candidate.get("review") or {}
+    highlights = []
+    if review.get("grading_tag"):
+        highlights.append(review["grading_tag"])
+    warnings = [c["criticism"] for c in (review.get("student_comments") or []) if c.get("criticism")]
+    for member in candidate["members"]:
+        warnings.extend(member.get("preference_warnings") or [])
+    return {
+        "rank": rank,
+        "section_id": candidate["section_id"],
+        "course_name": candidate["course_name"],
+        "verdict_status": "available",
+        "why_recommended": candidate["status_reason"],
+        "credit_fit_summary": _credit_fit(candidate),
+        "review_highlights": highlights,
+        "pitfall_warnings": warnings[:3],
+    }
 
 
 def ask_deepseek_advisor(
@@ -192,14 +171,19 @@ def ask_deepseek_advisor(
     )
     visible = set(section_ids) if section_ids is not None else None
     candidates = [c for c in page_data["candidates"] if visible is None or c["section_id"] in visible]
-    for c in candidates:
-        if not c["meetings"] and c["status"] == "available":
-            c.update(status="pending", status_reason="未提供上课时段，请先核实")
+    for candidate in candidates:
+        if candidate["meetings"] or candidate["status"] == "blocked":
+            continue
+        reason = "缺少上课时段，请向教务核对周次和节次"
+        if candidate["status"] == "pending":
+            reason = f"{candidate['status_reason']}；{reason}"
+        candidate.update(status="pending", status_reason=reason)
+
     summary = summarize_candidate_groups(candidates, page_data["members"])
-    page_data.update(candidates=candidates, grouped_candidates=summary["grouped"],
-                     divergence_notice=summary["divergence_notice"])
-    cand_by_id = {c["section_id"]: c for c in summary["grouped"]["available"]}
-    allowed_ids = list(cand_by_id)
+    grouped = summary["grouped"]
+    available = grouped["available"]
+    by_id = {c["section_id"]: c for c in available}
+    allowed_ids = list(by_id)
     api_key = "" if local_only else (api_key_override or os.environ.get("DEEPSEEK_API_KEY") or "").strip()
     base_url = (os.environ.get("DEEPSEEK_BASE_URL") or DEFAULT_DEEPSEEK_BASE_URL).strip()
     model = (os.environ.get("DEEPSEEK_MODEL") or DEFAULT_DEEPSEEK_MODEL).strip()
@@ -214,100 +198,79 @@ def ask_deepseek_advisor(
         "model": model if api_key else "local-rule-preview",
     }
 
-    def local(reason: str = "") -> dict[str, Any]:
-        recs, md = _build_local_recommendations(page_data, clean_q)
+    def respond(ranked_ids: list[str], message: str, *, online=False, error=None) -> dict[str, Any]:
+        # 推荐只是已确认组的优先子集，其余班次仍须完整展示。
+        top = ranked_ids[:3]
+        ordered = [by_id[sid] for sid in top] + [c for c in available if c["section_id"] not in top]
+        groups = {
+            status: [_group_item(c) for c in rows]
+            for status, rows in dict(grouped, available=ordered).items()
+        }
         contract = {
             "schema_version": "1.0",
             "request": request_envelope,
             "response": {
                 "ok": True,
-                "mode": "local_fallback",
-                "model": "local-rule-preview",
+                "mode": "deepseek" if online else "local_fallback",
+                "model": model if online else "local-rule-preview",
                 "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 "grounding_checked": True,
-                "recommendations": recs,
+                "groups": groups,
+                "recommendations": [_recommendation(i, by_id[sid]) for i, sid in enumerate(top, 1)],
                 "alternative_swaps": [],
-                "markdown_summary": md,
-                "error": reason or None,
+                "markdown_summary": message,
+                "error": error,
             },
         }
         validate_ai_advice_contract(contract)
         return contract
+
+    def local(error: str | None = None) -> dict[str, Any]:
+        prefer_credits = "缺口" in clean_q or "学分" in clean_q
+
+        def rank(sid):
+            candidate = by_id[sid]
+            rating = (candidate.get("review") or {}).get("icourse_score") or 0.0
+            gaps = sum(len(m["credit_impact"]["fills_rule_ids"]) for m in candidate["members"])
+            return (gaps, rating) if prefer_credits else (rating, gaps)
+
+        message = "优先考虑可补足更多学分要求的班次。" if prefer_credits else "优先考虑评课分数较高的班次。"
+        if not candidates:
+            message = "当前范围内没有班次，请调整筛选条件。"
+        elif not available:
+            message = summary["divergence_notice"] or "当前没有已确认可同修的班次。"
+            if grouped["pending"]:
+                message += "请先核对下方待核实项，再决定是否加入课表。"
+        return respond(sorted(allowed_ids, key=rank, reverse=True), message, error=error)
 
     if not api_key or not allowed_ids:
         return local()
 
-    context_text = build_plan_context_text(page_data)
+    # 云端仅选择优先顺序。资格、冲突、评课和学分信息均由服务端生成。
+    context_text = build_plan_context_text(dict(page_data, candidates=available))
     system_prompt = (
-        "你是中国科学技术大学（USTC）跨专业选课顾问。严格依据数据库上下文返回 JSON 对象，"
-        "格式必须包含字段：recommendations (数组，每项含 rank, section_id, why_recommended, credit_fit_summary, review_highlights, pitfall_warnings) "
-        "与 markdown_summary (简洁中文分点建议)。"
-        "硬性约束：recommendations 中的 section_id 必须严格来自上下文白名单，绝对禁止编造任何班次号。"
+        "你是中国科学技术大学选课顾问。按用户问题和给出的资料，"
+        "从白名单中选出最匹配的至多三个班次，按优先级返回 JSON。"
+        '格式为 {"recommendations":[{"section_id":"班次号"}]}，无需解释。'
     )
-    user_prompt = f"数据库实时上下文：\n{context_text}\n\n允许引用的 section_id 白名单：{allowed_ids}\n\n用户问题：{clean_q}"
-
+    user_prompt = f"数据库上下文：\n{context_text}\n允许选择的班次：{allowed_ids}\n用户问题：{clean_q}"
     try:
-        raw_content = _call_deepseek_json(
-            system_prompt,
-            user_prompt,
-            api_key=api_key,
-            base_url=base_url,
-            model=model,
-            expect_json=True,
+        raw = _call_deepseek_json(
+            system_prompt, user_prompt, api_key=api_key, base_url=base_url, model=model, expect_json=True
         )
-        parsed = json.loads(raw_content)
-        raw_recs = parsed.get("recommendations") or []
-        if not isinstance(raw_recs, list):
-            return local("云端返回格式异常，已使用本地分析。")
-        seen = set()
-        # 严格执行防幻觉 Grounding 过滤，仅保留白名单内的真实 section_id
-        grounded_recs: list[dict[str, Any]] = []
-        for item in raw_recs:
-            sid = str(item.get("section_id") or "")
-            if sid not in cand_by_id:
+        items = json.loads(raw).get("recommendations")
+        if not isinstance(items, list) or not items:
+            return local("云端未给出有效班次，已使用本地分析。")
+        ranked = []
+        for item in items:
+            sid = item.get("section_id")
+            if not isinstance(sid, str) or sid not in by_id:
                 return local("云端建议包含不可选班次，已使用本地分析。")
-            if sid in seen:
-                continue
-            seen.add(sid)
-            src_cand = cand_by_id[sid]
-            grounded_recs.append(
-                {
-                    "rank": len(grounded_recs) + 1,
-                    "section_id": sid,
-                    "course_name": src_cand["course_name"],
-                    "verdict_status": src_cand["status"],
-                    "why_recommended": str(item.get("why_recommended") or src_cand["status_reason"]),
-                    "credit_fit_summary": "；".join(
-                        f"{m['short_name']}：{m['credit_module_display']}" for m in src_cand["members"]
-                    ),
-                    "review_highlights": list(item.get("review_highlights") or []),
-                    "pitfall_warnings": list(item.get("pitfall_warnings") or []),
-                }
-            )
-
-        if not grounded_recs:
-            return local("云端没有给出有效班次，已使用本地分析。")
-        md_summary = str(parsed.get("markdown_summary") or "已完成分析，请查看推荐列表。")
-        contract = {
-            "schema_version": "1.0",
-            "request": request_envelope,
-            "response": {
-                "ok": True,
-                "mode": "deepseek",
-                "model": model,
-                "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                "grounding_checked": True,
-                "recommendations": grounded_recs,
-                "alternative_swaps": [],
-                "markdown_summary": md_summary,
-                "error": None,
-            },
-        }
-        validate_ai_advice_contract(contract)
-        return contract
+            if sid not in ranked:
+                ranked.append(sid)
     except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
-        # 不向页面透传第三方服务的错误正文或请求凭据。
         return local("云端暂不可用，已使用本地分析。")
+    return respond(ranked, "已按你的问题为可选班次排序。", online=True)
 
 
 def _cn_num_to_float(token: str) -> float | None:

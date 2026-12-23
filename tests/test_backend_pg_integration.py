@@ -373,3 +373,74 @@ def test_advisor_handles_invalid_remote_advice_and_timeout(client, monkeypatch):
     monkeypatch.setattr(advisor, "_call_deepseek_json", unavailable)
     result = ask()
     assert result["mode"] == "local_fallback" and "private" not in result["error"]
+
+
+def test_advisor_groups_cover_visible_sections_and_preserve_reasons(client):
+    url = "/api/plans/demo-plan/ai-advice"
+    result = client.post(url, json={"course": "ALL", "local_only": True}).get_json()
+    groups = result["response"]["groups"]
+    assert {k: len(v) for k, v in groups.items()} == {"available": 3, "pending": 5, "blocked": 2}
+    assert {r["section_id"] for r in groups["available"]} == set(result["request"]["allowed_section_ids"])
+    assert len({r["section_id"] for rows in groups.values() for r in rows}) == 10
+    blocked = {r["section_id"]: r["reason"] for r in groups["blocked"]}
+    assert "CS201-01" in blocked["X01"] and "乙禁报" in blocked["Z01"]
+    y = next(r for r in groups["pending"] if r["section_id"] == "Y01")
+    assert "乙缺少报名资格依据" in y["reason"] and "专业选修" in y["credit_fit_summary"]
+    x = next(r for r in groups["available"] if r["section_id"] == "X02")
+    assert x["rating"] == 9.1 and x["credits"] == 3
+    assert "甲" in x["credit_fit_summary"] and "乙" in x["credit_fit_summary"]
+
+
+def test_advisor_pending_schedule_and_eligibility(client, pg_conn, monkeypatch):
+    from app.services import ai_advisor_service as advisor
+
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "stub")
+    monkeypatch.setattr(advisor, "_call_deepseek_json", lambda *a, **kw: pytest.fail("无确认班次不发请求"))
+    pg_conn.execute("DELETE FROM section_meetings WHERE section_id IN ('X02', 'Y01', 'Z01')")
+    payload = {"course": "ALL", "section_ids": ["X02", "Y01", "Z01"]}
+    response = client.post("/api/plans/demo-plan/ai-advice", json=payload).get_json()["response"]
+    assert not response["recommendations"] and not response["groups"]["available"]
+    pending = {r["section_id"]: r for r in response["groups"]["pending"]}
+    assert set(pending) == {"X02", "Y01"}
+    assert all(r["missing_schedule"] and "缺少上课时段" in r["reason"] for r in pending.values())
+    assert "乙缺少报名资格依据" in pending["Y01"]["reason"]
+    assert response["groups"]["blocked"][0]["section_id"] == "Z01"
+
+
+def test_advisor_new_template_does_not_invent_eligibility(client):
+    result = client.post("/api/plans/demo-plan/members/A/template",
+                         json={"rule_template_id": "ustc/grad/0701/070100-math-2025"})
+    assert result.status_code == 200
+    payload = {"course": "ALL", "local_only": True}
+    response = client.post("/api/plans/demo-plan/ai-advice", json=payload).get_json()["response"]
+    assert response["recommendations"] == []
+    assert len(response["groups"]["pending"]) == 8
+    assert "待核实" in response["markdown_summary"]
+
+
+def test_advisor_cloud_cannot_reclassify_or_inject_sections(client, monkeypatch):
+    from app.services import ai_advisor_service as advisor
+
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "stub")
+    payload = {"course": "ALL", "section_ids": ["X02", "Y01", "Z01"]}
+    url = "/api/plans/demo-plan/ai-advice"
+
+    def fabricated(system_prompt, user_prompt, **kwargs):
+        assert "section_id=Y01" not in user_prompt and "section_id=Z01" not in user_prompt
+        return json.dumps({"recommendations": [{"section_id": "X02", "why_recommended": "推荐 Z01"}],
+                           "groups": {"available": [{"section_id": "Z01"}]}, "markdown_summary": "推荐 Z01"})
+
+    monkeypatch.setattr(advisor, "_call_deepseek_json", fabricated)
+    result = client.post(url, json=payload).get_json()["response"]
+    assert result["mode"] == "deepseek"
+    assert "推荐 Z01" not in str(result)
+    assert [r["section_id"] for r in result["groups"]["available"]] == ["X02"]
+    assert [r["section_id"] for r in result["groups"]["pending"]] == ["Y01"]
+    assert [r["section_id"] for r in result["groups"]["blocked"]] == ["Z01"]
+
+    for bad_id in ("Y01", "Z01"):
+        monkeypatch.setattr(advisor, "_call_deepseek_json",
+                            lambda *a, **kw: json.dumps({"recommendations": [{"section_id": bad_id}]}))
+        fallback = client.post(url, json=payload).get_json()["response"]
+        assert fallback["mode"] == "local_fallback"
+        assert fallback["groups"] == result["groups"]

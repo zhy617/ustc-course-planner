@@ -1,25 +1,28 @@
 <dialog id="advisor" aria-labelledby="advisor-title">
   <header>
     <h2 id="advisor-title">选课顾问</h2>
-    <button type="button" class="btn btn-sm" id="advisor-close">关闭</button>
+    <div class="advisor-actions">
+      <button type="button" class="btn btn-sm" id="advisor-edit" hidden>调整偏好</button>
+      <button type="button" class="btn btn-sm" id="advisor-close">关闭</button>
+    </div>
   </header>
   <form id="advisor-form" data-url="{{ url_for('planner.api_ai_advice', plan_id=plan.plan_id) }}">
-    <label for="advisor-question">想比较哪些班次？</label>
+    <label for="advisor-question">你最看重什么？</label>
     <textarea id="advisor-question" class="control-input" rows="2" maxlength="600" autofocus
               placeholder="哪些班次我们都能选，还能补学分缺口？"></textarea>
     <div class="advisor-actions">
       <button class="btn btn-sm" type="button" data-prompt="哪些班次更能补学分缺口？">优先补学分</button>
       <button class="btn btn-sm" type="button" data-prompt="参考评课分数，推荐可同修的班次。">优先看评课</button>
     </div>
-    <p>本地分析只比较当前列表中的班次，按学分缺口或评课排序，不修改课表。</p>
+    <p>仅分析当前列表。按学分缺口或评课排序，不会修改课表。</p>
     {% if advisor_online %}
-      <label><input type="checkbox" id="advisor-cloud"> 使用 DeepSeek 回答问题</label>
+      <label><input type="checkbox" id="advisor-cloud"> 让 DeepSeek 按我的偏好排序</label>
       <p>勾选后将向配置的服务发送问题、成员课表和学分缺口、候选与评课摘要。请先征得成员同意。</p>
     {% else %}
-      <p>如需自由提问，可在服务端配置 DEEPSEEK_API_KEY 并重启。</p>
+      <p>配置 DEEPSEEK_API_KEY 后可选用云端排序。</p>
     {% endif %}
     <button class="btn btn-primary" type="submit">分析当前班次</button>
   </form>
-  <p id="advisor-status" role="status"></p>
+  <p id="advisor-status" tabindex="-1" role="status"></p>
   <section id="advisor-results" aria-label="分析结果"></section>
 </dialog>

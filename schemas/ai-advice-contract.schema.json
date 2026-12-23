@@ -6,6 +6,26 @@
   "type": "object",
   "required": ["schema_version", "request", "response"],
   "additionalProperties": false,
+  "$defs": {
+    "sectionGroup": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["section_id", "course_name", "credits", "rating", "meetings_display", "missing_schedule", "credit_fit_summary", "reason"],
+        "additionalProperties": false,
+        "properties": {
+          "section_id": { "type": "string", "minLength": 1 },
+          "course_name": { "type": "string" },
+          "credits": { "type": "number" },
+          "rating": { "type": ["number", "null"] },
+          "meetings_display": { "type": "string" },
+          "missing_schedule": { "type": "boolean" },
+          "credit_fit_summary": { "type": "string" },
+          "reason": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  },
   "properties": {
     "$schema": { "type": "string" },
     "schema_version": { "type": "string", "const": "1.0" },
@@ -48,6 +68,17 @@
           "type": "boolean",
           "description": "true 表示后端已校验所有 recommendations[*].section_id 均属于 allowed_section_ids。"
         },
+        "groups": {
+          "type": "object",
+          "description": "当前筛选范围内的互斥分组，只有 available 班次可以进入推荐。",
+          "required": ["available", "pending", "blocked"],
+          "additionalProperties": false,
+          "properties": {
+            "available": { "$ref": "#/$defs/sectionGroup" },
+            "pending": { "$ref": "#/$defs/sectionGroup" },
+            "blocked": { "$ref": "#/$defs/sectionGroup" }
+          }
+        },
         "recommendations": {
           "type": "array",
           "items": {
@@ -58,7 +89,7 @@
               "rank": { "type": "integer", "minimum": 1 },
               "section_id": { "type": "string", "minLength": 1 },
               "course_name": { "type": ["string", "null"] },
-              "verdict_status": { "type": "string", "enum": ["available", "pending", "blocked"] },
+              "verdict_status": { "type": "string", "const": "available" },
               "why_recommended": { "type": "string", "minLength": 1 },
               "credit_fit_summary": { "type": ["string", "null"] },
               "review_highlights": { "type": "array", "items": { "type": "string" } },
