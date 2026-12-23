@@ -47,3 +47,20 @@ def test_ai_advice_blocks_hallucinated_section_id():
     bad_rank["response"]["recommendations"][0]["rank"] = 2
     with pytest.raises(AIContractValidationError, match="rank 应为 1"):
         validate_ai_advice_contract(bad_rank)
+
+
+def test_advisor_groups_must_match_the_allowlist():
+    sample = json.loads((DEFAULT_EXAMPLES_DIR / "ai-advice-response.sample.json").read_text(encoding="utf-8"))
+    row = {"section_id": "COMP6108P.01", "reason": "可同修", "missing_schedule": False}
+    groups = {"available": [row], "pending": [], "blocked": []}
+    sample["response"]["groups"] = groups
+    validate_ai_advice_contract(sample)
+    groups["blocked"].append(row)
+    with pytest.raises(AIContractValidationError):
+        validate_ai_advice_contract(sample)
+    groups["available"] = []
+    with pytest.raises(AIContractValidationError):
+        validate_ai_advice_contract(sample)
+    groups["blocked"] = []
+    with pytest.raises(AIContractValidationError):
+        validate_ai_advice_contract(sample)

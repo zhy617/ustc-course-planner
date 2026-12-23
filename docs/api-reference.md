@@ -61,6 +61,8 @@
 
 **[顾问增强分支](https://github.com/zhy617/ustc-course-planner/pull/19) 的扩展**　顾问接口增加 `local_only`、`q`、`dept`、`level`、`limit`、`section_ids[]`。传 `local_only: true` 仅使用本地分析。可见班次号只缩小候选范围，问题上限 600 字。云端无法给出有效建议时可返回 `local_fallback`，应检查 `response.mode` 和 `response.error`。基线版本不识别这些字段，不能依赖它们控制调用。
 
+当前顾问返回 [`response.groups` 三组班次](model-5-ai-contract.md)，`available`、`pending`、`blocked` 分别表示已确认、待核实和已排除。`recommendations` 是已确认组的优先子集，空数组时仍可查看其他两组的依据。
+
 ## 可复现的请求与响应
 
 在刚初始化的专用演示库执行以下 HTTP 请求，第二步会修改乙的本地课表。
