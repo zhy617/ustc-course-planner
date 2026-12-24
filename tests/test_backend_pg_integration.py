@@ -407,6 +407,38 @@ def test_advisor_pending_schedule_and_eligibility(client, pg_conn, monkeypatch):
     assert response["groups"]["blocked"][0]["section_id"] == "Z01"
 
 
+def test_missing_schedule_consistent_across_candidates_page_and_advisor(client, pg_conn):
+    base = "/api/plans/demo-plan"
+    pg_conn.execute("DELETE FROM section_meetings WHERE section_id IN ('X02','Y01','Z01')")
+    result = client.get(f"{base}/candidates?course=X").get_json()
+    assert result["counts"] == {"available": 0, "pending": 1, "blocked": 1}
+    assert result["divergence_notice"] is None
+    assert all("X02" not in m["section_ids"] for m in result["individual_options"])
+    rows = {s["section_id"]: s for s in client.get(f"{base}/candidates").get_json()["candidates"]}
+    assert rows["X02"]["status_display"] == "时段待核实"
+    assert all(not m["can_take_individually"] for m in rows["X02"]["members"])
+    assert "乙缺少报名资格依据" in rows["Y01"]["status_reason"]
+    assert "缺少上课时段" in rows["Y01"]["status_reason"]
+    assert "乙禁报" in rows["Z01"]["status_reason"]
+
+    html = client.get("/plans/demo-plan?course=X").get_data(as_text=True)
+    card = html.split('data-section-id="X02"')[1].split("</article>")[0]
+    assert 'data-joint-ok="0"' in card and 'data-has-schedule="0"' in card
+    assert "时段待核实" in card and "共同无冲突" not in card and "资格待核实" not in card
+    answer = client.post(f"{base}/ai-advice", json={"course": "ALL", "local_only": True}).json
+    for group, items in answer["response"]["groups"].items():
+        for item in items:
+            row = rows[item["section_id"]]
+            assert (group, item["reason"]) == (row["status"], row["status_reason"])
+
+
+def test_individual_options_exclude_unverified_eligibility(client):
+    data = client.get("/api/plans/demo-plan/candidates?course=Y").get_json()
+    choices = {m["member_id"]: m["section_ids"] for m in data["individual_options"]}
+    assert "Y01" in choices["A"]
+    assert "Y01" not in choices["B"]
+
+
 def test_advisor_new_template_does_not_invent_eligibility(client):
     result = client.post("/api/plans/demo-plan/members/A/template",
                          json={"rule_template_id": "ustc/grad/0701/070100-math-2025"})

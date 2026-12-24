@@ -35,7 +35,7 @@
 
 ### 怎样读候选结果
 
-- `candidates[].status` 为 `available`（可共同选修）、`pending`（资格待核实）或 `blocked`（时间冲突或禁报）。用 `status_reason` 展示原因。时段缺失时仍要向教务核实。
+- `candidates[].status` 为 `available`（可共同选修）、`pending`（时段或资格待核实）或 `blocked`（时间冲突或禁报）。用 `status_reason` 展示原因。禁报或硬冲突优先。否则，缺时段或缺资格依据的班次均进入待核实组，原因可同时列出。个人可选列表只包含该成员资格明确允许、时段已知且无硬冲突的班次。
 - `candidates[].members[]` 中的 `eligibility`、`eligibility_source`、`conflicts` 和 `credit_module_display` 分别给出报名资格、依据、硬冲突和学分归类。`credit_impact.fills_rule_ids` 列出可补的规则。
 - `audits.A.rule_results[]` 中的 `current_value`、`min_required`、`max_allowed`、`gap` 按 `metric` 解释。`credits` 的单位是学分，`courses` 是门数。保存回显不能替代重新查询审计结果。
 

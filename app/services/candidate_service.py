@@ -227,7 +227,7 @@ def build_candidates(
         review = _match_review_for_section(reviews_map, sec["course_code"], sec["instructors"])
         member_results: list[dict[str, Any]] = []
         has_blocked = False
-        has_unknown_elig = False
+        missing_schedule = not sec["meetings"]
         block_reasons: list[str] = []
         pending_reasons: list[str] = []
 
@@ -265,10 +265,9 @@ def build_candidates(
                 for cf in hard_conflicts:
                     block_reasons.append(f"{short_name}{cf['summary']}")
             elif elig_status != "allowed":
-                has_unknown_elig = True
                 pending_reasons.append(f"{short_name}缺少报名资格依据")
 
-            can_take_individually = (not hard_conflicts) and (elig_status != "denied")
+            can_take_individually = not missing_schedule and not hard_conflicts and elig_status == "allowed"
 
             member_results.append(
                 {
@@ -294,12 +293,15 @@ def build_candidates(
                 }
             )
 
+        if missing_schedule:
+            pending_reasons.append("缺少上课时段，请向教务核对周次和节次")
+
         if has_blocked:
             status = "blocked"
             status_reason = "；".join(block_reasons)
-        elif has_unknown_elig:
+        elif pending_reasons:
             status = "pending"
-            status_reason = "；".join(pending_reasons) + "，需核实教务选课限制后再确认"
+            status_reason = "；".join(pending_reasons)
         else:
             status = "available"
             status_reason = "全体成员报名资格允许且与已锁课表及强冲突占位均无重叠"
@@ -318,7 +320,7 @@ def build_candidates(
                 "meetings": sec["meetings"],
                 "meetings_display": format_meetings_summary(sec["meetings"]),
                 "status": status,
-                "status_display": STATUS_LABELS[status],
+                "status_display": "时段待核实" if status == "pending" and missing_schedule else STATUS_LABELS[status],
                 "status_reason": status_reason,
                 "review": review,
                 "members": member_results,

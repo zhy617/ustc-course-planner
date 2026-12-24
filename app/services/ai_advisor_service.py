@@ -171,14 +171,6 @@ def ask_deepseek_advisor(
     )
     visible = set(section_ids) if section_ids is not None else None
     candidates = [c for c in page_data["candidates"] if visible is None or c["section_id"] in visible]
-    for candidate in candidates:
-        if candidate["meetings"] or candidate["status"] == "blocked":
-            continue
-        reason = "缺少上课时段，请向教务核对周次和节次"
-        if candidate["status"] == "pending":
-            reason = f"{candidate['status_reason']}；{reason}"
-        candidate.update(status="pending", status_reason=reason)
-
     summary = summarize_candidate_groups(candidates, page_data["members"])
     grouped = summary["grouped"]
     available = grouped["available"]

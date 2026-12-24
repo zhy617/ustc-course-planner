@@ -145,13 +145,14 @@
             {% set is_done = c.course_code in cur_completed %}
             {% set my_conflict = me and me.conflicts %}
             {% set fills = me.credit_impact.fills_rule_ids if me else [] %}
-            {% set joint_ok = c.status == 'available' and c.meetings %}
+            {% set joint_ok = c.status == 'available' %}
 
             <article class="course-card {% if is_locked %}is-selected{% endif %} {% if my_conflict %}has-conflict{% endif %}"
                      data-section-id="{{ c.section_id }}"
                      data-course-code="{{ c.course_code }}"
                      data-course-name="{{ c.course_name }}"
                      data-credits="{{ c.credits }}"
+                     data-has-schedule="{{ '1' if c.meetings else '0' }}"
                      data-conflict="{{ '1' if my_conflict else '0' }}"
                      data-gap="{{ '1' if fills else '0' }}"
                      data-joint-ok="{{ '1' if joint_ok else '0' }}">
@@ -201,7 +202,7 @@
                 {% elif joint_ok and has_friends %}
                   <span class="tag tag-ok">共同无冲突</span>
                 {% endif %}
-                {% if not c.meetings %}<span class="tag tag-warn">时段待核实</span>{% endif %}
+                {% if not c.meetings and c.status == 'blocked' %}<span class="tag tag-warn">时段待核实</span>{% endif %}
               </div>
               {% if c.status != 'available' %}
                 <p class="card-meta">{{ c.status_reason }}</p>
