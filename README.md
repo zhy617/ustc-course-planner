@@ -6,7 +6,7 @@
 [![Flask 3.1](https://img.shields.io/badge/Flask-3.1-17655A)](requirements.txt)
 [![PostgreSQL 16+](https://img.shields.io/badge/PostgreSQL-16%2B-336791)](docker-compose.yml)
 
-[本地启动](#start) · [三分钟演示](#demo) · [导入真实数据](#data) · [AI 顾问](#advisor) · [架构与接口](#design) · [测试与性能](#tests) · [升级指南](docs/upgrade.md)
+[本地启动](#start) · [三分钟演示](#demo) · [五分钟答辩与数据库实验](docs/defense.md) · [导入真实数据](#data) · [AI 顾问](#advisor) · [架构与接口](#design) · [测试与性能](#tests) · [升级指南](docs/upgrade.md)
 
 ![选课工作台，甲乙将多门课加入计划后，按星期和节次叠加显示双方的课表](docs/screenshots/workbench.png)
 
