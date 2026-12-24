@@ -17,6 +17,7 @@ from app.services.catalog_review_validator import (
 )
 from app.services.rule_loader import DEFAULT_RULES_DIR, validate_all_rules
 from app.services.student_profile_validator import validate_student_profile
+from app.services.schedule_version import check_version
 
 
 class ImportPlanNotFoundError(LookupError):
@@ -390,6 +391,7 @@ def import_student_profile(
     profile_data: dict[str, Any],
     *,
     rules_dir: Path | None = DEFAULT_RULES_DIR,
+    expected_version: int | None = None,
 ) -> dict[str, Any]:
     """Model 4 事务 T2：原子导入好友 StudentProfile JSON 至共享计划成员，失败整体回滚。"""
     validate_student_profile(profile_data, rules_dir=rules_dir)
@@ -402,6 +404,9 @@ def import_student_profile(
         plan = plan_repo.get_plan(conn, plan_id, for_update=True)
         if plan is None:
             raise ImportPlanNotFoundError(f"共享计划不存在: {plan_id}")
+
+        current = plan_repo.get_member_schedule(conn, plan_id, member_id)
+        check_version(current["schedule_version"] if current else None, expected_version)
 
         with conn.cursor() as cur:
             cur.execute(
@@ -424,7 +429,9 @@ def import_student_profile(
                     course_overrides = EXCLUDED.course_overrides,
                     completed_milestones = EXCLUDED.completed_milestones,
                     wishlist_course_codes = EXCLUDED.wishlist_course_codes,
-                    preferences = EXCLUDED.preferences;
+                    preferences = EXCLUDED.preferences,
+                    schedule_version = EXCLUDED.schedule_version
+                RETURNING schedule_version;
                 """,
                 (
                     plan_id,
@@ -443,6 +450,8 @@ def import_student_profile(
                     json.dumps(profile_data.get("preferences") or {}, ensure_ascii=False),
                 ),
             )
+
+            version = cur.fetchone()["schedule_version"]
 
             # 替换已修课程
             cur.execute(
@@ -514,6 +523,7 @@ def import_student_profile(
     return {
         "plan_id": plan_id,
         "member_id": member_id,
+        "schedule_version": version,
         "completed_courses": len(profile_data.get("completed_courses") or []),
         "locked_sections": len(sched["locked_section_ids"]),
         "busy_slots": len(sched.get("busy_slots") or []),

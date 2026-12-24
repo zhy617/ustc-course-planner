@@ -40,8 +40,16 @@ from app.services.plan_service import (
     update_member_rule_template,
 )
 from app.services.student_profile_validator import StudentProfileValidationError
+from app.services.schedule_version import ScheduleVersionError, parse_version
 
 bp = Blueprint("planner", __name__)
+
+
+@bp.errorhandler(ScheduleVersionError)
+def schedule_version_error(exc):
+    if request.endpoint == "planner.update_locks_form":
+        return Response(str(exc), status=exc.status, mimetype="text/plain")
+    return jsonify(ok=False, error=str(exc)), exc.status
 
 
 # ============================================================================
@@ -123,7 +131,11 @@ def update_locks_form(plan_id: str):
 
     conn = get_db()
     try:
-        saved_ids = update_member_locks(conn, plan_id=plan_id, member_id=member_id, section_ids=section_ids)
+        saved = update_member_locks(
+            conn, plan_id, member_id, section_ids,
+            expected_version=parse_version(request.form.get("expected_version"), text=True),
+        )
+        saved_ids = saved["locked_section_ids"]
         summary_txt = ", ".join(saved_ids) if saved_ids else "（无锁定班次）"
         flash(f"已保存成员 {member_id} 的锁定班次：{summary_txt}", "success")
     except PlanNotFoundError as exc:
@@ -265,10 +277,22 @@ def api_list_candidates(plan_id: str):
     )
 
 
+@bp.get("/api/plans/<plan_id>/members/<member_id>/locks")
+def api_member_locks(plan_id: str, member_id: str):
+    schedule = plan_repo.get_member_schedule(get_db(), plan_id, member_id)
+    if schedule is None:
+        return jsonify(ok=False, error="计划或成员不存在"), 404
+    response = jsonify(ok=True, plan_id=plan_id, member_id=member_id, **schedule)
+    response.cache_control.no_store = True
+    return response
+
+
 @bp.post("/api/plans/<plan_id>/locks")
 def api_update_locks(plan_id: str):
     """Model 4 事务 T1：单事务原子更新某成员锁定班次，失败自动回滚。"""
-    payload = request.get_json(silent=True) or {}
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify(ok=False, error="JSON object required"), 400
     member_id = str(payload.get("member_id") or "").strip()
     section_ids = payload.get("section_ids")
     if not member_id or not isinstance(section_ids, list):
@@ -282,8 +306,9 @@ def api_update_locks(plan_id: str):
             member_id=member_id,
             section_ids=[str(s) for s in section_ids],
             deduplicate=bool(payload.get("deduplicate", True)),
+            expected_version=parse_version(payload.get("expected_version")),
         )
-        return jsonify({"ok": True, "plan_id": plan_id, "member_id": member_id, "locked_section_ids": saved})
+        return jsonify({"ok": True, "plan_id": plan_id, "member_id": member_id, **saved})
     except (PlanNotFoundError, MemberNotFoundError) as exc:
         return jsonify({"ok": False, "error": str(exc)}), 404
     except (PlanError, psycopg.Error) as exc:
@@ -309,7 +334,9 @@ def api_import_member_profile(plan_id: str, member_id: str):
         return jsonify({"ok": False, "error": "StudentProfile JSON body required"}), 400
     conn = get_db()
     try:
-        result = import_student_profile(conn, plan_id, member_id, payload)
+        raw_version = request.headers.get("X-Schedule-Version")
+        version = parse_version(raw_version, text=True) if raw_version is not None else None
+        result = import_student_profile(conn, plan_id, member_id, payload, expected_version=version)
         return jsonify({"ok": True, **result})
     except ImportPlanNotFoundError as exc:
         return jsonify({"ok": False, "error": str(exc)}), 404
@@ -385,14 +412,19 @@ def api_ai_parse_rules():
 @bp.post("/api/plans/<plan_id>/members/<member_id>/locks/toggle")
 def api_toggle_member_lock(plan_id: str, member_id: str):
     """一键加入/退选单个班次（课程卡片与课表色块直接调用）。"""
-    payload = request.get_json(silent=True) or {}
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify(ok=False, error="JSON object required"), 400
     section_id = str(payload.get("section_id") or "").strip()
     action = payload.get("action")
     if not section_id:
         return jsonify({"ok": False, "error": "section_id is required"}), 400
     conn = get_db()
     try:
-        res = toggle_member_lock(conn, plan_id, member_id, section_id, action=action)
+        res = toggle_member_lock(
+            conn, plan_id, member_id, section_id, action=action,
+            expected_version=parse_version(payload.get("expected_version")),
+        )
         return jsonify({"ok": True, **res})
     except (PlanNotFoundError, MemberNotFoundError) as exc:
         return jsonify({"ok": False, "error": str(exc)}), 404

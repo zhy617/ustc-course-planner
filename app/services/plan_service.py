@@ -14,6 +14,7 @@ from app.services.candidate_service import (
     summarize_candidate_groups,
 )
 from app.services.conflict_service import format_meetings_summary
+from app.services.schedule_version import check_version
 
 
 class PlanError(Exception):
@@ -32,6 +33,18 @@ class CrossSemesterLockError(PlanError):
     """尝试锁定的班次与共享计划不在同一学期。"""
 
 
+def _check_schedule(
+    conn: psycopg.Connection, plan_id: str, member_id: str, expected_version: int | None,
+) -> dict[str, Any]:
+    # 必须在取得计划行锁后读取，等待中的客户端此时才能看见先前写者已提交的版本。
+    schedule = plan_repo.get_member_schedule(conn, plan_id, member_id)
+    if schedule is None:
+        raise MemberNotFoundError(f"成员 {member_id} 不属于计划 {plan_id}")
+    if expected_version is not None:
+        check_version(schedule["schedule_version"], expected_version)
+    return schedule
+
+
 def update_member_locks(
     conn: psycopg.Connection,
     plan_id: str,
@@ -39,12 +52,13 @@ def update_member_locks(
     section_ids: list[str],
     *,
     deduplicate: bool = True,
-) -> list[str]:
+    expected_version: int | None = None,
+) -> dict[str, Any]:
     """Model 4 事务 T1：在单个 PostgreSQL 显式事务中原子替换某成员的锁定班次集合。
 
     事务步骤：
     1. SELECT ... FROM shared_plans p ... FOR UPDATE OF p 加行级排他锁；
-    2. 校验成员归属；
+    2. 校验成员归属和客户端版本（内部无客户端快照的调用可省略）；
     3. DELETE 该成员原有锁定记录；
     4. 逐条 INSERT 新锁定班次（PG 原生外键/唯一约束把关，并校验学期一致）；
     5. 更新 shared_plans.updated_at；任一步失败自动 ROLLBACK。
@@ -66,10 +80,7 @@ def update_member_locks(
         if plan is None:
             raise PlanNotFoundError(f"未找到共享计划: {plan_id}")
 
-        members = plan_repo.list_plan_members(conn, plan_id)
-        valid_member_ids = {m["member_id"] for m in members}
-        if member_id not in valid_member_ids:
-            raise MemberNotFoundError(f"成员 {member_id} 不属于计划 {plan_id}")
+        _check_schedule(conn, plan_id, member_id, expected_version)
 
         plan_repo.delete_member_locks(conn, plan_id, member_id)
 
@@ -81,9 +92,10 @@ def update_member_locks(
                     f"班次 {sec_id} 属于学期 {sec_semester}，与计划学期 {plan['semester']} 不一致"
                 )
 
+        version = plan_repo.advance_schedule_version(conn, plan_id, member_id)
         plan_repo.touch_plan_updated_at(conn, plan_id)
 
-    return normalized_ids
+    return {"locked_section_ids": normalized_ids, "schedule_version": version}
 
 
 def toggle_member_lock(
@@ -92,6 +104,8 @@ def toggle_member_lock(
     member_id: str,
     section_id: str,
     action: str | None = None,
+    *,
+    expected_version: int | None = None,
 ) -> dict[str, Any]:
     """单事务原子切换某成员单个班次的选课/退选状态（供课程卡片与课表色块一键操作）。"""
     clean_sid = section_id.strip()
@@ -103,11 +117,8 @@ def toggle_member_lock(
         if plan is None:
             raise PlanNotFoundError(f"未找到共享计划: {plan_id}")
 
-        members = plan_repo.list_plan_members(conn, plan_id)
-        if member_id not in {m["member_id"] for m in members}:
-            raise MemberNotFoundError(f"成员 {member_id} 不属于计划 {plan_id}")
-
-        current_locks = [lk["section_id"] for lk in plan_repo.list_member_locked_sections(conn, plan_id, member_id=member_id)]
+        schedule = _check_schedule(conn, plan_id, member_id, expected_version)
+        current_locks = schedule["locked_section_ids"]
         currently_locked = clean_sid in current_locks
         target_action = action or ("remove" if currently_locked else "add")
 
@@ -129,10 +140,12 @@ def toggle_member_lock(
         else:
             now_locked = currently_locked
 
-        plan_repo.touch_plan_updated_at(conn, plan_id)
-        updated_locks = [lk["section_id"] for lk in plan_repo.list_member_locked_sections(conn, plan_id, member_id=member_id)]
+        if now_locked != currently_locked:
+            plan_repo.advance_schedule_version(conn, plan_id, member_id)
+            plan_repo.touch_plan_updated_at(conn, plan_id)
+            schedule = plan_repo.get_member_schedule(conn, plan_id, member_id)
 
-    return {"section_id": clean_sid, "locked": now_locked, "locked_section_ids": updated_locks}
+    return {"section_id": clean_sid, "locked": now_locked, **schedule}
 
 
 def toggle_member_completed_course(

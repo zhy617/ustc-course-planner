@@ -13,7 +13,7 @@
 | 前端 | [Jinja2 页面](../app/templates/plan_detail.html)、[工作台脚本](../app/static/js/planner.js)、[顾问面板](../app/static/js/advisor.js) | 当前成员、筛选范围和单班次操作。切换成员不会复制计划 |
 | 服务层 | [Flask 路由](../app/views.py)、[候选计算](../app/services/candidate_service.py)、[规则审计](../app/services/rule_audit_service.py) | 路由处理参数与 HTTP 状态，服务确定班次可选性、冲突原因及每位成员的学分影响 |
 | 数据访问层 | [连接与事务](../app/db.py)、[仓储](../app/repositories/)、[批量导入](../app/services/importers.py) | psycopg 3 按请求复用连接。仓储查询与服务内的写入 SQL 共用事务边界 |
-| 数据库 | [001 建表](../db/migrations/001_initial.sql)、[002 约束](../db/migrations/002_constraints.sql)、[003 索引](../db/migrations/003_indexes.sql) | PostgreSQL 16+，共 14 张业务及来源表和 1 张迁移表。新增结构使用后续编号迁移 |
+| 数据库 | [001 建表](../db/migrations/001_initial.sql)、[002 约束](../db/migrations/002_constraints.sql)、[003 索引](../db/migrations/003_indexes.sql)、[004 课表版本](../db/migrations/004_schedule_version.sql) | PostgreSQL 16+，共 14 张业务及来源表和 1 张迁移表。新增结构使用后续编号迁移 |
 
 ## 为什么要区分课程、班次和时段
 
@@ -36,13 +36,13 @@
 
 甲已有周一的操作系统原理，因此 X01 受阻，X02 可共同选修。任一成员有硬冲突或明确禁报时班次为 `blocked`。其余班次中，资格依据缺失的进入 `pending`，其余为 `available`。可从 `candidates[].members[]` 查看个人冲突、资格来源和学分归类。
 
-向 `POST /api/plans/demo-plan/locks` 发送下列请求会**替换乙的全部锁课**。页面逐门加入或移除使用另一条 `locks/toggle` 路由。
+先按[版本协议](api-reference.md#schedule-version)读取乙的课表，以下假设版本为 2。向 `POST /api/plans/demo-plan/locks` 发送下列请求会**替换乙的全部锁课**。页面逐门加入或移除使用另一条 `locks/toggle` 路由。
 
 ```json
-{"member_id": "B", "section_ids": ["MATH301-01"]}
+{"member_id": "B", "expected_version": 2, "section_ids": ["MATH301-01"]}
 ```
 
-[计划服务](../app/services/plan_service.py)在显式事务中锁定对应的 `shared_plans` 行，校验成员后删除旧锁课、插入新记录并更新计划时间。使用同一加锁路径的并发写入按计划串行执行。若中途插入无效班次导致外键失败，先前的删除也会回滚。
+[计划服务](../app/services/plan_service.py)在显式事务中锁定对应的 `shared_plans` 行，核对成员和版本后删除旧锁课、插入新记录并更新计划时间。使用同一加锁路径的并发写入按计划串行执行。若中途插入无效班次导致外键失败，先前的删除也会回滚。
 
 成功后再查 X，乙周二的实变函数挡住了 X02。两人各有一个可选班，共同可选数为零。[集成测试](../tests/test_backend_pg_integration.py)覆盖这一变化、跨周边界、资格缺失和回滚。
 

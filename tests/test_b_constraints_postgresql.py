@@ -39,8 +39,31 @@ def b_conn():
         conn.close()
 
 
+def test_schedule_version_upgrade_preserves_existing_locks(b_conn, tmp_path):
+    for name in ("001_initial.sql", "002_constraints.sql", "003_indexes.sql"):
+        shutil.copy2(MIGRATIONS / name, tmp_path / name)
+    run_migrations(b_conn, migrations_dir=tmp_path)
+    b_conn.execute("""
+        INSERT INTO courses(course_code, course_name, credits) VALUES ('X', 'Old course', 1);
+        INSERT INTO sections(section_id, course_code, semester, section_no)
+            VALUES ('X01', 'X', '2026-Fall', '01');
+        INSERT INTO shared_plans(plan_id, title, semester) VALUES ('p', 'Old plan', '2026-Fall');
+        INSERT INTO plan_members(plan_id, member_id, nickname, degree_level)
+            VALUES ('p', 'A', 'A', 'master_prof'), ('p', 'B', 'B', 'master_prof');
+        INSERT INTO member_locked_sections(plan_id, member_id, section_id) VALUES ('p', 'A', 'X01');
+    """)
+    assert run_migrations(b_conn) == ["004_schedule_version.sql"]
+    versions = b_conn.execute("SELECT schedule_version FROM plan_members ORDER BY member_id").fetchall()
+    assert len({row["schedule_version"] for row in versions}) == 2
+    assert run_migrations(b_conn) == []
+    assert b_conn.execute("SELECT schedule_version FROM plan_members ORDER BY member_id").fetchall() == versions
+    assert b_conn.execute("SELECT member_id, section_id FROM member_locked_sections").fetchall() == [
+        {"member_id": "A", "section_id": "X01"}
+    ]
+
+
 def test_constraint_sql_and_repeat_migration(b_conn):
-    assert run_migrations(b_conn) == ["001_initial.sql", "002_constraints.sql", "003_indexes.sql"]
+    assert run_migrations(b_conn) == ["001_initial.sql", "002_constraints.sql", "003_indexes.sql", "004_schedule_version.sql"]
     assert run_migrations(b_conn) == []
     b_conn.execute((ROOT / "tests/sql/test_constraints.sql").read_text(encoding="utf-8"))
     assert b_conn.execute("SELECT count(*) AS n FROM courses").fetchone()["n"] == 0
@@ -124,7 +147,7 @@ def test_dirty_upgrade_is_atomic_and_retryable(b_conn, tmp_path, kind):
     assert b_conn.execute("""SELECT count(*) AS n FROM information_schema.columns
         WHERE table_schema=current_schema() AND table_name='member_locked_sections' AND column_name='semester'""").fetchone()["n"] == 0
     b_conn.execute(repair)
-    assert run_migrations(b_conn) == ["002_constraints.sql", "003_indexes.sql"]
+    assert run_migrations(b_conn) == ["002_constraints.sql", "003_indexes.sql", "004_schedule_version.sql"]
     assert b_conn.execute("SELECT semester FROM member_locked_sections").fetchone()["semester"] == "2026-Fall"
 
 

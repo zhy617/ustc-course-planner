@@ -1,6 +1,6 @@
 # 3.3 科大选课助手接口清单
 
-[Flask 路由](../app/views.py) 注册了 21 个 JSON 接口和 6 个页面、表单或下载入口。以下对应当前主线，顾问接口与 `v0.1.0` 的差异单独标注。默认本地地址为 `http://127.0.0.1:5000`。系统使用本地共享演示身份，没有账号登录或成员级鉴权。
+[Flask 路由](../app/views.py) 注册了 22 个 JSON 接口和 6 个页面、表单或下载入口。以下对应当前主线，顾问接口与 `v0.1.0` 的差异单独标注。默认本地地址为 `http://127.0.0.1:5000`。系统使用本地共享演示身份，没有账号登录或成员级鉴权。
 
 - 花括号表示路径变量。示例计划为 `demo-plan`，成员为 `A`、`B`，课程号 `X` 对应具体班次 `X01` 和 `X02`。
 - GET 的输入是查询参数。除最后一节的表单外，POST 请求正文使用 `application/json`。字段后的 `?` 表示可省略，`[]` 表示数组。DELETE 无需请求体。
@@ -25,8 +25,9 @@
 | --- | --- | --- |
 | `GET /api/plans/{plan_id}/candidates` | `course?`，省略或 `ALL` 查询全部课程 | `plan_id`、`semester`、`course`、`counts`、`candidates[]`、`individual_options[]`、`divergence_notice` |
 | `GET /api/plans/{plan_id}/audits` | 无 | `audits` 按成员 ID 索引。未绑定模板时对应值为 `null`，否则读取 `rule_results[]` |
-| `POST /api/plans/{plan_id}/locks` | `member_id`、`section_ids[]`、`deduplicate?`（默认 true） | **整组替换**，空数组清空。返回 `plan_id`、`member_id`、`locked_section_ids[]`。外键异常回滚 |
-| `POST /api/plans/{plan_id}/members/{member_id}/locks/toggle` | `section_id`、`action?` | 单班次操作，返回 `section_id`、`locked`、`locked_section_ids[]` |
+| `GET /api/plans/{plan_id}/members/{member_id}/locks` | 无 | 同一条 SQL 读取 `schedule_version` 和 `locked_section_ids[]`，不存在返回 404 |
+| `POST /api/plans/{plan_id}/locks` | `member_id`、`expected_version`、`section_ids[]`、`deduplicate?`（默认 true） | **整组替换**，空数组清空。返回 `plan_id`、`member_id`、`locked_section_ids[]`、`schedule_version`。外键异常回滚 |
+| `POST /api/plans/{plan_id}/members/{member_id}/locks/toggle` | `section_id`、`expected_version`、`action?` | 单班次操作，返回 `section_id`、`locked`、`locked_section_ids[]`、`schedule_version` |
 | `POST /api/plans/{plan_id}/members/{member_id}/completed/toggle` | `course_code`、`course_name?`、`credits?`、`action?` | 按课程切换已修状态，返回 `course_code`、`completed` |
 | `POST /api/plans/{plan_id}/members/{member_id}/template` | `rule_template_id`（传 `null` 或省略解除绑定）、`nickname?` | `member_id`、`nickname`、`rule_template_id` |
 | `POST /api/plans/{plan_id}/members/{member_id}/rule-overrides` | `rule_overrides[]`，每项含 `rule_id` 及相应的 `min_credits`、`max_credits`、`min_courses` 或 `max_courses` | 返回保存的 `rule_overrides[]`。整组替换，传空数组恢复默认 |
@@ -46,7 +47,7 @@
 | `POST /api/plans/{plan_id}/members` | `nickname`、`rule_template_id?`，或传 `profile_json` 对象导入好友 | 新建返回 `member_id`、`nickname`、`rule_template_id`。导入时自动分配 ID 并返回下述导入统计 |
 | `DELETE /api/plans/{plan_id}/members/{member_id}` | 路径中的成员 ID | `removed_member_id`，至少保留一名成员 |
 | `GET /api/plans/{plan_id}/members/{member_id}/export` | 无 | 直接返回 [StudentProfile](../examples/student-profile-ai.sample.json)，包含个人规则与课表，分享前请核对内容 |
-| `POST /api/plans/{plan_id}/members/{member_id}/import` | 整个 StudentProfile 对象，不包 `profile_json` | 按路径中的成员 ID 导入，返回 `plan_id`、`member_id` 与 `completed_courses`、`locked_sections`、`busy_slots` 计数 |
+| `POST /api/plans/{plan_id}/members/{member_id}/import` | StudentProfile 原文，覆盖已有成员须传 `X-Schedule-Version` 请求头 | 按路径中的成员 ID 导入，返回 `plan_id`、`member_id`、`schedule_version` 与 `completed_courses`、`locked_sections`、`busy_slots` 计数 |
 | `POST /api/plans/{plan_id}/members/{member_id}/busy-slots` | `label`、`weekday?`（1–7）、`start_period?`、`end_period?`（1–13）、`weeks?`（周次数组）、`hard?` | `slot` 含 `slot_id` 及占位字段。默认周一第 1–2 节、第 1–16 周，计入硬冲突 |
 | `DELETE /api/plans/{plan_id}/members/{member_id}/busy-slots/{slot_id}` | 整数 `slot_id` | `deleted_slot_id`，回显请求的 ID，不提供实际删除行数 |
 
@@ -63,9 +64,19 @@
 
 当前顾问返回 [`response.groups` 三组班次](model-5-ai-contract.md)，`available`、`pending`、`blocked` 分别表示已确认、待核实和已排除。`recommendations` 是已确认组的优先子集，空数组时仍可查看其他两组的依据。
 
+<a id="schedule-version"></a>
+## 课表写入协议
+
+与 v0.2.0 相比，锁课写入新增必填版本。旧客户端请先升级。按计划和成员区分版本，适用于成员锁定班次，不能据此判断其他成员、已修记录或个人规则有没有变化。
+
+1. 编辑前读取 `GET /api/plans/demo-plan/members/B/locks`。保存响应中的 `schedule_version` 和同一响应的班次列表。
+2. 整组替换和单班加退在 JSON 中传 `expected_version`，取上一步的正整数。表单使用同名字段。覆盖已有成员档案时用 `X-Schedule-Version` 请求头传目标成员的版本，以保持便携档案格式不变。首次创建成员无需版本。
+3. 成功后使用服务器返回的 `schedule_version`。版本由 PostgreSQL 序列分配，允许跳号，不能自行加一。整组保存、实际加退和档案覆盖会换版本。显式重复添加已锁定班次不会换版本。
+4. 缺少版本返回 428，格式错误返回 400，版本冲突返回 409。先重新读取课表，请用户核对后再提交，不要替换版本号自动重试旧列表。服务在持有计划行锁时校验版本，写入失败时原课表和原版本一起保留。
+
 ## 可复现的请求与响应
 
-在刚初始化的专用演示库执行以下 HTTP 请求，第二步会修改乙的本地课表。
+在刚初始化的专用演示库执行以下 HTTP 请求，下面的 POST 会修改乙的本地课表。
 
 ```http
 GET /api/plans/demo-plan/candidates?course=X HTTP/1.1
@@ -74,19 +85,26 @@ Host: 127.0.0.1:5000
 
 响应的 `counts` 应为 `{"available":1,"pending":0,"blocked":1}`，共同可选班次为 X02。
 
+先读取乙的课表。以下假设读到版本 2，保存后返回 3，请使用实际返回值。
+
+```http
+GET /api/plans/demo-plan/members/B/locks HTTP/1.1
+Host: 127.0.0.1:5000
+```
+
 ```http
 POST /api/plans/demo-plan/locks HTTP/1.1
 Host: 127.0.0.1:5000
 Content-Type: application/json
 
-{"member_id":"B","section_ids":["MATH301-01"]}
+{"member_id":"B","expected_version":2,"section_ids":["MATH301-01"]}
 ```
 
 ```json
-{"ok":true,"plan_id":"demo-plan","member_id":"B","locked_section_ids":["MATH301-01"]}
+{"ok":true,"plan_id":"demo-plan","member_id":"B","schedule_version":3,"locked_section_ids":["MATH301-01"]}
 ```
 
-再次执行第一步，`available` 应降为 0，`divergence_notice` 说明甲乙的可选班次错开。若再传 `["MATH301-01","NON_EXISTENT_999"]`，请求返回 400，`rolled_back` 为 true。此前乙锁定的班次保留。相关测试见[后端集成用例](../tests/test_backend_pg_integration.py)。
+再次执行第一步，`available` 应降为 0，`divergence_notice` 说明甲乙的可选班次错开。若用保存成功后的新版本再传 `["MATH301-01","NON_EXISTENT_999"]`，请求返回 400，`rolled_back` 为 true。此前乙锁定的班次保留。相关测试见[后端集成用例](../tests/test_backend_pg_integration.py)。
 
 ## 页面、表单与下载
 
@@ -95,6 +113,6 @@ Content-Type: application/json
 | `GET /` | 无 | 重定向至默认计划，空库显示初始化提示，连接失败返回 503 |
 | `GET /plans/{plan_id}` | `member?`、`course?`、`q?`、`dept?`、`level?`、`limit?` | HTML 工作台。关键词、院系、层次筛选优先于课程号。列表默认 30，限制在 10–200，单课程可返回所有班次 |
 | `POST /setup/init-demo` | 无 | 迁移并重建演示数据，重定向至演示计划或显示错误 |
-| `POST /plans/{plan_id}/locks` | 表单 `member_id`、重复字段 `section_ids`、`course?` | 批量保存后重定向，通过页面消息反馈结果 |
+| `POST /plans/{plan_id}/locks` | 表单 `member_id`、`expected_version`、重复字段 `section_ids`、`course?` | 保存成功后重定向，版本错误直接返回 400、409 或 428 |
 | `POST /plans/{plan_id}/reset-demo` | 无 | 重建演示数据后重定向至计划页 |
 | `GET /plans/{plan_id}/members/{member_id}/download` | 无 | 返回 JSON 附件 `student-profile-{plan_id}-{member_id}.json` |

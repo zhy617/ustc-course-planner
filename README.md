@@ -23,7 +23,7 @@
 <a id="start"></a>
 ## 本地启动
 
-以下步骤默认使用 `main`。如需固定到 v0.2.0，请确认该版本已发布，再进入克隆的仓库执行 `git switch --detach v0.2.0`。已发布版本见 [Releases](https://github.com/zhy617/ustc-course-planner/releases)，版本差异见[更新记录](CHANGELOG.md)。**已有 v0.1.0 数据请直接走[升级流程](docs/upgrade.md)。**
+以下步骤默认使用 `main`。如需固定到 v0.2.0，请确认该版本已发布，再进入克隆的仓库执行 `git switch --detach v0.2.0`。已发布版本见 [Releases](https://github.com/zhy617/ustc-course-planner/releases)，版本差异见[更新记录](CHANGELOG.md)。**升级已有数据库**　从 v0.1.0 升级时先按[升级指南](docs/upgrade.md)完成备份与规则同步。从 v0.2.0 切换到本分支时，备份并停止旧进程，确认目标库后运行 `python -m flask --app app init-db`，不要加 `--reset` 或 `--seed`。004 迁移为每名成员初始化独立的课表版本。重启应用并刷新旧页面，外部客户端请按[课表写入协议](docs/api-reference.md#schedule-version)升级。
 
 ### 1. 安装依赖
 
@@ -128,7 +128,7 @@ python -m flask --app app import-reviews data/reviews-2026-fall.json
 <a id="design"></a>
 ## 架构与接口
 
-[系统总体模块图](docs/system-modules.md) · [四层架构图](docs/layered-architecture.md) · [ER 图](docs/er-diagram.svg) · [21 个 JSON 接口与 6 个页面等入口](docs/api-reference.md)
+[系统总体模块图](docs/system-modules.md) · [四层架构图](docs/layered-architecture.md) · [ER 图](docs/er-diagram.svg) · [22 个 JSON 接口与 6 个页面等入口](docs/api-reference.md)
 
 | 从哪里读起 | 实现与设计 |
 | --- | --- |

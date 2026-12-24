@@ -15,9 +15,9 @@
 
 ## 一次锁课请求如何提交
 
-1. **请求。** 客户端向 `POST /api/plans/demo-plan/locks` 提交 `{"member_id":"B","section_ids":["MATH301-01"]}`。这是替换成员全部锁定班次的接口。课程卡片逐项加退使用另一条 `locks/toggle` 路由。
+1. **请求。** 先[获取课表版本](api-reference.md#schedule-version)，假设返回 2。客户端向 `POST /api/plans/demo-plan/locks` 提交 `{"member_id":"B","expected_version":2,"section_ids":["MATH301-01"]}`。这是替换成员全部锁定班次的接口。课程卡片逐项加退使用另一条 `locks/toggle` 路由。
 2. **校验与加锁。** `api_update_locks` 检查请求结构，调用 `update_member_locks`。服务在 `transaction(conn)` 内通过 `get_plan(..., for_update=True)` 锁定对应计划行。同一计划上遵循此路径的写入会依次执行。
-3. **写入。** 在同一事务中检查成员、删除原锁定记录、插入新记录并更新时间。若后续插入违反外键约束，前面的删除和插入一起回滚。
+3. **写入。** 在同一事务中检查成员及课表版本，版本过期时直接返回 409。匹配后删除原锁定记录、插入新记录，更新课表版本和计划时间。若后续插入违反外键约束，前面的删除和插入一起回滚。
 4. **返回。** 成功提交后返回 `locked_section_ids`。外键失败返回 HTTP 400 和 `rolled_back: true`。刷新计划或再次请求候选接口，会按已提交的状态计算。
 
 ## 另外两条路径
