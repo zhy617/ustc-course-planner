@@ -34,7 +34,7 @@
 }
 ```
 
-甲已有周一的操作系统原理，因此 X01 受阻，X02 可共同选修。任一成员有硬冲突或明确禁报时班次为 `blocked`。其余班次中，资格依据缺失的进入 `pending`，其余为 `available`。可从 `candidates[].members[]` 查看个人冲突、资格来源和学分归类。
+甲已有周一的操作系统原理，因此 X01 受阻，X02 可共同选修。任一成员有硬冲突或明确禁报时班次为 `blocked`。其余班次中，时段或资格依据缺失的进入 `pending`，其余为 `available`。可从 `candidates[].members[]` 查看个人冲突、资格来源和学分归类。
 
 向 `POST /api/plans/demo-plan/locks` 发送下列请求会**替换乙的全部锁课**。页面逐门加入或移除使用另一条 `locks/toggle` 路由。
 

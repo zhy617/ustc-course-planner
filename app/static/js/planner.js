@@ -463,7 +463,7 @@
       });
       document.querySelectorAll("#course-list .course-card").forEach((card) => {
         let visible = true;
-        if (mode === "no-conflict") visible = card.dataset.conflict !== "1";
+        if (mode === "no-conflict") visible = card.dataset.hasSchedule === "1" && card.dataset.conflict !== "1";
         else if (mode === "gap-fill") visible = card.dataset.gap === "1";
         else if (mode === "joint-ok") visible = card.dataset.jointOk === "1";
         card.style.display = visible ? "" : "none";
