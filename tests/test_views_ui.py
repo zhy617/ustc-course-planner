@@ -83,9 +83,10 @@ def test_plan_detail_page_renders_timetable_audit_reviews_and_json_download(ui_p
 
 def test_interactive_personal_first_apis(ui_pg_client):
     # 1. 一键加入/退选单个班次
+    version = ui_pg_client.get("/api/plans/demo-plan/members/A/locks").json["schedule_version"]
     r_add = ui_pg_client.post(
         "/api/plans/demo-plan/members/A/locks/toggle",
-        json={"section_id": "X02"},
+        json={"section_id": "X02", "expected_version": version},
     )
     assert r_add.status_code == 200
     body_add = r_add.get_json()
@@ -95,7 +96,7 @@ def test_interactive_personal_first_apis(ui_pg_client):
 
     r_rm = ui_pg_client.post(
         "/api/plans/demo-plan/members/A/locks/toggle",
-        json={"section_id": "X02"},
+        json={"section_id": "X02", "expected_version": body_add["schedule_version"]},
     )
     assert r_rm.status_code == 200
     body_rm = r_rm.get_json()
@@ -180,7 +181,10 @@ def test_card_status_and_credit_details_follow_candidates(ui_pg_client):
     assert "专业选修" in card("X02") and "跨领域" in card("X02")
     assert "资格待核实" in card("Y01") and "共同无冲突" not in card("Y01")
     assert "乙禁报" in card("Z01") and "共同无冲突" not in card("Z01")
-    result = ui_pg_client.post("/api/plans/demo-plan/locks", json={"member_id": "B", "section_ids": ["MATH301-01"]})
+    version = ui_pg_client.get("/api/plans/demo-plan/members/B/locks").json["schedule_version"]
+    result = ui_pg_client.post("/api/plans/demo-plan/locks", json={
+        "member_id": "B", "section_ids": ["MATH301-01"], "expected_version": version,
+    })
     assert result.status_code == 200
     for member in ("A", "B"):
         html = ui_pg_client.get(f"/plans/demo-plan?course=X&member={member}").get_data(as_text=True)

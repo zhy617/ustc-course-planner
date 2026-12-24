@@ -108,7 +108,10 @@ def test_case_4_missing_eligibility_moves_to_pending_keeping_credit_info(pg_conn
 
 def test_case_5_and_6_api_persistence_and_mid_tx_fk_rollback(client):
     """用例 5 & 6：接口持久化跨实例重启一致 + 半途外键失败自动回滚。"""
-    resp = client.post("/api/plans/demo-plan/locks", json={"member_id": "B", "section_ids": ["SEM101-W9"]})
+    version = client.get("/api/plans/demo-plan/members/B/locks").json["schedule_version"]
+    resp = client.post("/api/plans/demo-plan/locks", json={
+        "member_id": "B", "section_ids": ["SEM101-W9"], "expected_version": version,
+    })
     assert resp.status_code == 200
 
     # 新建 Flask 实例模拟重启读取
@@ -119,7 +122,8 @@ def test_case_5_and_6_api_persistence_and_mid_tx_fk_rollback(client):
     # 半途外键失败：包含合法 MATH301-01 + 非法 NON_EXISTENT -> 400 且 rolled_back=True
     fail_resp = restarted.post(
         "/api/plans/demo-plan/locks",
-        json={"member_id": "B", "section_ids": ["MATH301-01", "NON_EXISTENT_999"]},
+        json={"member_id": "B", "section_ids": ["MATH301-01", "NON_EXISTENT_999"],
+              "expected_version": resp.json["schedule_version"]},
     )
     assert fail_resp.status_code == 400
     assert fail_resp.get_json()["rolled_back"] is True
@@ -142,7 +146,9 @@ def test_model3_export_import_roundtrip_and_atomic_rollback(client, pg_conn):
     cloned_for_b["profile"]["member_key"] = "B"
     cloned_for_b["profile"]["nickname"] = "乙（从好友JSON导入）"
     cloned_for_b["schedule"]["locked_section_ids"] = ["SEM101-W9"]
-    imp_resp = client.post("/api/plans/demo-plan/members/B/import", json=cloned_for_b)
+    version = client.get("/api/plans/demo-plan/members/B/locks").json["schedule_version"]
+    imp_resp = client.post("/api/plans/demo-plan/members/B/import", json=cloned_for_b,
+                           headers={"X-Schedule-Version": str(version)})
     assert imp_resp.status_code == 200
     assert imp_resp.get_json()["locked_sections"] == 1
 
@@ -150,13 +156,125 @@ def test_model3_export_import_roundtrip_and_atomic_rollback(client, pg_conn):
     bad_profile = deepcopy(cloned_for_b)
     bad_profile["profile"]["nickname"] = "不应落库的昵称"
     bad_profile["schedule"]["locked_section_ids"] = ["SEM101-W9", "GHOST_SECTION_404"]
-    bad_resp = client.post("/api/plans/demo-plan/members/B/import", json=bad_profile)
+    bad_resp = client.post("/api/plans/demo-plan/members/B/import", json=bad_profile,
+                           headers={"X-Schedule-Version": str(imp_resp.json["schedule_version"])})
     assert bad_resp.status_code == 400
     assert bad_resp.get_json()["rolled_back"] is True
 
     after_b = export_student_profile(pg_conn, "demo-plan", "B")
     assert after_b["profile"]["nickname"] == "乙（从好友JSON导入）"
     assert after_b["schedule"]["locked_section_ids"] == ["SEM101-W9"]
+
+
+def test_stale_schedule_rejected_across_all_http_writers(client):
+    base = "/api/plans/demo-plan"
+    member = base + "/members/B"
+    url = member + "/locks"
+    old = client.get(url)
+    assert old.cache_control.no_store
+    version = old.json["schedule_version"]
+    assert old.json["locked_section_ids"] == []
+    profile = client.get(member + "/export").json
+    new = client.post(url + "/toggle", json={"expected_version": version, "section_id": "MATH301-01"})
+    assert new.status_code == 200
+    saved = client.get(url).json
+    assert saved["locked_section_ids"] == ["MATH301-01"]
+    assert saved["schedule_version"] == new.json["schedule_version"] > version
+    stale = {"member_id": "B", "section_ids": [], "expected_version": version}
+    assert client.post(base + "/locks", json=stale).status_code == 409
+    assert client.post("/plans/demo-plan/locks", data=stale).status_code == 409
+    assert client.post(url + "/toggle", json={
+        "expected_version": version, "section_id": "MATH301-01",
+    }).status_code == 409
+    assert client.post(member + "/import", json=profile,
+                       headers={"X-Schedule-Version": str(version)}).status_code == 409
+    assert client.get(url).json == saved
+    cleared = client.post(base + "/locks", json={**stale, "expected_version": saved["schedule_version"]})
+    assert cleared.status_code == 200
+    assert cleared.json["schedule_version"] > saved["schedule_version"]
+    assert client.get(url).json["locked_section_ids"] == []
+
+
+def test_missing_or_malformed_schedule_preconditions(client):
+    base = "/api/plans/demo-plan"
+    url = base + "/members/A"
+    old = client.get(url + "/locks").json
+    body = {"member_id": "A", "section_ids": []}
+    assert client.post(base + "/locks", json=body).status_code == 428
+    assert client.post("/plans/demo-plan/locks", data=body).status_code == 428
+    assert client.post(url + "/locks/toggle", json={"section_id": "X02"}).status_code == 428
+    assert client.post(url + "/import", json=client.get(url + "/export").json).status_code == 428
+    for bad in [False, True, "", "1", 0, -1, 1.0, 2**53, [], {}]:
+        assert client.post(base + "/locks", json={**body, "expected_version": bad}).status_code == 400
+    assert client.get(url + "/locks").json == old
+    assert client.get(base + "/members/UNKNOWN/locks").status_code == 404
+
+
+def test_schedule_versions_are_member_scoped_and_rollback_safe(client):
+    base = "/api/plans/demo-plan"
+    a = base + "/members/A/locks"
+    b = base + "/members/B/locks"
+    old_a, old_b = client.get(a).json, client.get(b).json
+    body = {"member_id": "B", "expected_version": old_b["schedule_version"]}
+    failed = client.post(base + "/locks", json={**body, "section_ids": ["X02", "INVALID"]})
+    assert failed.status_code == 400 and failed.json["rolled_back"]
+    assert client.get(b).json == old_b
+    saved = client.post(base + "/locks", json={**body, "section_ids": ["X02"]})
+    assert saved.status_code == 200
+    assert client.get(a).json == old_a
+    noop = client.post(b + "/toggle", json={
+        "expected_version": saved.json["schedule_version"], "section_id": "X02", "action": "add",
+    })
+    assert noop.json["schedule_version"] == saved.json["schedule_version"]
+    form = client.post("/plans/demo-plan/locks", data={
+        "member_id": "A", "expected_version": old_a["schedule_version"], "section_ids": "X02",
+    })
+    assert form.status_code == 302 and client.get(a).json["locked_section_ids"] == ["X02"]
+
+
+def test_import_and_member_recreation_invalidate_old_versions(client):
+    path = "/api/plans/demo-plan/members/B"
+    profile = client.get(path + "/export").json
+    start = client.get(path + "/locks").json["schedule_version"]
+    res = client.post(path + "/import", json=profile, headers={"X-Schedule-Version": str(start)})
+    assert res.status_code == 200 and res.json["schedule_version"] > start
+    current = res.json["schedule_version"]
+    bad = deepcopy(profile)
+    bad["schedule"]["locked_section_ids"] = ["NON_EXISTENT"]
+    res = client.post(path + "/import", json=bad, headers={"X-Schedule-Version": str(current)})
+    assert res.status_code == 400 and client.get(path + "/locks").json["schedule_version"] == current
+    assert client.delete(path).status_code == 200
+    assert client.post(path + "/import", json=profile,
+                       headers={"X-Schedule-Version": str(current)}).status_code == 409
+    created = client.post(path + "/import", json=profile)
+    assert created.status_code == 200 and created.json["schedule_version"] > current
+    assert client.post(path + "/locks/toggle", json={
+        "section_id": "X02", "expected_version": current,
+    }).status_code == 409
+
+
+def test_waiting_writer_rechecks_version_after_plan_lock(pg_conn):
+    from app.services.schedule_version import ScheduleVersionError
+
+    plan, member = "demo-plan", "B"
+    before = plan_repo.get_member_schedule(pg_conn, plan, member)
+    with connect_db() as first, connect_db() as second, ThreadPoolExecutor(max_workers=1) as pool:
+        second.execute("SET statement_timeout = '15s'")
+        with first.transaction():
+            saved = update_member_locks(first, plan, member, ["SEM101-W9"],
+                                        expected_version=before["schedule_version"])
+            pending = pool.submit(update_member_locks, second, plan, member, ["MATH301-01"],
+                                  expected_version=before["schedule_version"])
+            deadline = monotonic() + 8
+            while first.info.backend_pid not in pg_conn.execute(
+                "SELECT pg_blocking_pids(%s) AS pids", (second.info.backend_pid,)
+            ).fetchone()["pids"]:
+                assert not pending.done() and monotonic() < deadline
+                sleep(0.02)
+        with pytest.raises(ScheduleVersionError) as error:
+            pending.result(timeout=15)
+        assert error.value.status == 409
+        assert plan_repo.get_member_schedule(pg_conn, plan, member) == saved
 
 
 def test_model5_ai_advice_grounding_and_nl_rule_parser_endpoints(client):

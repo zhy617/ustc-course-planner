@@ -485,6 +485,7 @@
 {{ {
   "planId": plan.plan_id,
   "activeMemberId": cur_id,
+  "scheduleVersion": active_member.schedule_version if active_member else none,
   "members": safe_members,
   "candidatesById": safe_candidates
 } | tojson }}

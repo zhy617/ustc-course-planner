@@ -56,6 +56,7 @@ def list_plan_members(conn: psycopg.Connection, plan_id: str) -> list[dict[str, 
         SELECT
             pm.plan_id,
             pm.member_id,
+            pm.schedule_version,
             pm.nickname,
             pm.degree_level,
             pm.college,
@@ -129,6 +130,28 @@ def list_member_completed_courses(
     for r in rows:
         r["tags"] = list(r.get("tags") or [])
     return rows
+
+
+def get_member_schedule(conn: psycopg.Connection, plan_id: str, member_id: str) -> dict[str, Any] | None:
+    """单条查询同时读取版本和班次，避免 READ COMMITTED 下两次查询看到不同提交。"""
+    return conn.execute(
+        """
+        SELECT pm.schedule_version,
+               ARRAY(SELECT l.section_id FROM member_locked_sections l
+                     WHERE l.plan_id = pm.plan_id AND l.member_id = pm.member_id
+                     ORDER BY l.section_id) AS locked_section_ids
+        FROM plan_members pm WHERE pm.plan_id = %s AND pm.member_id = %s
+        """,
+        (plan_id, member_id),
+    ).fetchone()
+
+
+def advance_schedule_version(conn: psycopg.Connection, plan_id: str, member_id: str) -> int:
+    return conn.execute(
+        """UPDATE plan_members SET schedule_version = DEFAULT
+           WHERE plan_id = %s AND member_id = %s RETURNING schedule_version""",
+        (plan_id, member_id),
+    ).fetchone()["schedule_version"]
 
 
 def list_member_locked_sections(

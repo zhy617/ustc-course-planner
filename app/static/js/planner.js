@@ -273,7 +273,7 @@
       try {
         await apiFetch(`/api/plans/${PLAN_ID}/members/${ACTIVE_MEMBER_ID}/locks/toggle`, {
           method: "POST",
-          body: JSON.stringify({ section_id: sectionId }),
+          body: JSON.stringify({ section_id: sectionId, expected_version: STATE.scheduleVersion }),
         });
         window.location.reload();
       } catch (err) {
